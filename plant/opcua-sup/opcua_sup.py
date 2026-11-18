@@ -69,6 +69,7 @@ class SupUserManager(UserManager):
     ACCOUNTS = {
         "historian": ("h1st0r1an-demo", UserRole.User),
         "scada":     ("sc4da-demo", UserRole.User),
+        "edge":      ("3dg3-demo", UserRole.User),       # S5, ADR-020 point 9
     }
 
     def get_user(self, iserver, username=None, password=None, certificate=None):

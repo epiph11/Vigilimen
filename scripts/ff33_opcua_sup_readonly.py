@@ -36,7 +36,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "plant" / "opcua-sup" / "opcua_sup.py"
 EXPECTED = ["Running", "SafetyTripped", "BeltSpeed_mps", "Load_tph", "BearingTemp_C", "Vibration_mms",
             "MotorCurrent_A", "PlcLinkOK", "PlcState", "PlcAlarmWord"]
-ACCOUNTS = {"historian": "h1st0r1an-demo", "scada": "sc4da-demo"}
+ACCOUNTS = {"historian": "h1st0r1an-demo", "scada": "sc4da-demo", "edge": "3dg3-demo"}
 PASS, FAIL = "PASS", "FAIL"
 URI = "urn:vigilimen:plant:conv001"
 PATH = ("Enterprise", "PilbaraSite", "ProcessingArea", "ConveyingCell", "CONV001")

@@ -37,19 +37,21 @@ HOLDS = {                              # service folder -> identities it holds (
     "gateway":   ["gateway", "gateway-local"],
     "opcua-sup": ["opcua-sup", "opcua-sup-local"],
     "collector": ["collector"],
+    "edge":      ["edge"],           # S5, ADR-020: second reader of opcua-sup, read-only by address space
     "scada":     ["scada"],          # ONE identity: FUXA is one container with one client certificate (ADR-023, point 7)
 }
 TRUSTS = {                             # server folder -> client identities it accepts
     "gateway":   ["opcua-sup", "scada", "gateway-local"],
-    "opcua-sup": ["collector", "scada", "opcua-sup-local"],
+    "opcua-sup": ["collector", "scada", "edge", "opcua-sup-local"],
 }
 PEERS = {                              # client folder -> server certificates it will connect to
     "gateway":   ["gateway"],                      # its own health check, over localhost
     "opcua-sup": ["gateway", "opcua-sup"],         # mirrors the gateway; own health check
     "collector": ["opcua-sup"],
+    "edge":      ["opcua-sup"],
     "scada":     ["opcua-sup", "gateway"],      # FUXA does NOT use these: it accepts any server certificate. For test scripts only.
 }
-UIDS = {"gateway": 10001, "collector": 10002, "opcua-sup": 10003, "scada": 0}
+UIDS = {"gateway": 10001, "collector": 10002, "opcua-sup": 10003, "edge": 10004, "scada": 0}
 # FUXA (node-opcua) names itself urn:<hostname>:NodeOPCUA-Client by default. The certificate carries both names, so the
 # server's check "the client's URI is in its certificate" passes whichever one FUXA announces.
 EXTRA_URIS = {"scada": ["urn:scada:NodeOPCUA-Client"]}

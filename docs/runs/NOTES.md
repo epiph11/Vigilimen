@@ -444,8 +444,13 @@ CORRECTION : le faux nœud prend `raise_on_bad_status=True` comme le vrai.
 - Consequence to carry: revoking a client needs a broker restart (or an untested reload). Production target, to write in hardening-targets.md: short-lived certificates or OCSP so revocation does not depend on a restart.
 - Still not proven: that the broker's compose hardening keys are checked (no static FF), anything about the WAN (FF-29), the ACL warning on the bind-mounted `acl` (open decision above).
 
-## 2026-11-18 - Edge core written (FF-39), not yet run on Windows
+## 2026-11-18 - Edge core written (FF-39), passes on Linux and Windows
 - What: `plant/edge/message.py` (topic + payload schema 1), `durable_queue.py` (SQLite WAL, FULL sync, bounded, drop-oldest-baseline, counted drops, seq kept in the database), `reporter.py` (baseline 10 s, deadband / alarm-limit / quality exceptions, unknown tag raises). `scripts/ff39_edge_core.py`: 31 properties, 15 mutations.
-- Run so far: Linux container, Python 3, standard library only: baseline PASS, 15 mutations, 0 not caught (one mutation is caught by a crash, not by a property). NOT run on Windows Python, NOT in Docker.
+- Run so far: Linux container, Python 3, standard library only: baseline PASS, 15 mutations, 0 not caught (one mutation is caught by a crash, not by a property). Windows Python (user, 18 Nov 20:10): baseline PASS, 15 mutations, 0 not caught. NOT in Docker.
 - Not covered yet: OPC UA reading, MQTT publish and per-message ack (paho), edge image, compose service, WAN cut (FF-29).
 - Known limit written in reporter.py: no hysteresis around an alarm threshold.
+
+## 2026-11-18 - Edge reads opcua-sup (FF-40), not yet in Docker
+- What: `uasec.py` gets identity `edge` (holds `edge`, opcua-sup trusts it, the edge pins opcua-sup only, uid 10004); `opcua_sup.py` gets account `edge` (read-only by address space, like the others); `ff33` account list includes `edge`; `plant/edge/source.py` (tag map OPC UA -> stream, quality, source time, resolve once, read_all). `scripts/ff40_edge_source.py`: 13 static checks + 13 mutations + live part.
+- Run so far: Linux container, Python 3 with asyncua 1.1.5 and cryptography: static PASS, 13 mutations 0 not caught, live PASS (real opcua-sup, upstream down: connects as edge, 7 tags, all Bad, UTC times, wrong password refused). FF-33 static PASS. NOT run on Windows, NOT in Docker; Good values from the real gateway NOT yet seen.
+- Compose change needed: pki-init rebuild (new identity), opcua-sup rebuild (new account). Both services must be rebuilt before the edge can connect.
