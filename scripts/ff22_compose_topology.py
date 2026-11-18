@@ -47,6 +47,7 @@ It tests itself with mutations, like FF-21 and FF-23.
 from __future__ import annotations
 
 import copy
+import re
 import sys
 from pathlib import Path
 
@@ -224,6 +225,14 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
     check("pki-init (the certificate generator) has no network at all and publishes nothing",
           pki.get("network_mode") == "none" and not pki.get("networks") and not pki.get("ports"),
           f"network_mode={pki.get('network_mode')!r} networks={pki.get('networks')!r}. It writes private keys: nothing may reach it or leave it")
+    snake = re.compile(r"^[a-z0-9]+(_[a-z0-9]+)*$")
+    kebab = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    odd_v = sorted(n for n in list(c.get("volumes") or {}) + list(c.get("networks") or {}) if not snake.match(n))
+    check("volumes and networks are named in snake_case (docs/architecture/naming.md)", not odd_v,
+          f"not snake_case: {odd_v}. One rule, so a name can be guessed: net_dmz, broker_data, pki_opcua")
+    odd_s = sorted(n for n in svcs if not kebab.match(n))
+    check("services are named in kebab-case (docs/architecture/naming.md)", not odd_s,
+          f"not kebab-case: {odd_s}. Services, containers and folders use hyphens: opcua-sup, pki-init")
     plc_mode = str((svcs.get("gateway", {}).get("environment") or {}).get("VIGILIMEN_PLC_LINK", ""))
     check("the compose default is the PLC link (embedded needs an explicit opt-out)",
           plc_mode.replace(" ", "") == "${VIGILIMEN_PLC_LINK:-modbus}",
@@ -268,6 +277,10 @@ def mutations(c: dict):
           "every published port is bound to 127.0.0.1"),
         m("pki-init gets a network", lambda d: d["services"]["pki-init"].pop("network_mode"),
           "pki-init (the certificate generator) has no network at all and publishes nothing"),
+        m("a volume named with a hyphen", lambda d: d["volumes"].__setitem__("pki-mqtt", None),
+          "volumes and networks are named in snake_case (docs/architecture/naming.md)"),
+        m("a service named with an underscore", lambda d: d["services"].__setitem__("opcua_sup", d["services"]["opcua-sup"]),
+          "services are named in kebab-case (docs/architecture/naming.md)"),
         m("plc-safety on host networking", lambda d: d["services"]["plc-safety"].__setitem__(
             "network_mode", "host"),
           "no host networking, privileged mode, links, extra_hosts or added capabilities (except fw-cell's three)"),

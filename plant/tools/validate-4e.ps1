@@ -71,11 +71,11 @@ if (-not $healthy) { Stop-Here "a service is not healthy after 3 minutes: docker
 
 Write-Host "`n== 4b. FF-35: the OPC UA secure channel is enforced, from inside the stack (ADR-023 point 7) =="
 docker cp "$root\scripts\ff35_secure_channel.py" vigilimen-collector:/tmp/ff35.py | Out-Null
-docker cp "$root\plant\pki\uasec.py" vigilimen-collector:/tmp/uasec.py | Out-Null
+docker cp "$root\plant\pki\opcuapki.py" vigilimen-collector:/tmp/opcuapki.py | Out-Null
 docker exec vigilimen-collector python3 /tmp/ff35.py --live-only --url opc.tcp://opcua-sup:4840/vigilimen/conv001/ --identity collector --peer opcua-sup --user historian --password h1st0r1an-demo 2>&1 | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) { Stop-Here "FF-35 failed against opcua-sup" }
 docker cp "$root\scripts\ff35_secure_channel.py" vigilimen-gateway:/tmp/ff35.py | Out-Null
-docker cp "$root\plant\pki\uasec.py" vigilimen-gateway:/tmp/uasec.py | Out-Null
+docker cp "$root\plant\pki\opcuapki.py" vigilimen-gateway:/tmp/opcuapki.py | Out-Null
 docker exec vigilimen-gateway python3 /tmp/ff35.py --live-only --url opc.tcp://127.0.0.1:4840/vigilimen/conv001/ --identity gateway-local --peer gateway --user engineer --password eng1neer-demo --writable 2>&1 | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) { Stop-Here "FF-35 failed against the gateway" }
 

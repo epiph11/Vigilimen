@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FF-40 - the edge reads opcua-sup and nothing else, and cannot write (ADR-020 points 1 and 9, ADR-023).
 
-  STATIC  plant/edge/source.py and the lab PKI plan (plant/pki/uasec.py):
+  STATIC  plant/edge/source.py and the lab PKI plan (plant/pki/opcuapki.py):
             - the OPC UA to stream tag map holds exactly the tags the reporter knows;
             - Bad / Uncertain / unknown statuses never become Good; time zones are never guessed;
             - source.py has no call that writes a node;
@@ -24,7 +24,7 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "plant" / "edge" / "source.py"
-UASEC = ROOT / "plant" / "pki" / "uasec.py"
+UASEC = ROOT / "plant" / "pki" / "opcuapki.py"
 SUP = ROOT / "plant" / "opcua-sup" / "opcua_sup.py"
 sys.path.insert(0, str(ROOT / "plant" / "edge"))
 sys.path.insert(0, str(ROOT / "plant" / "pki"))
@@ -44,12 +44,12 @@ def load(text, name):
     return mod
 
 
-def static(src_text, uasec_text, sup_text):
+def static(src_text, opcuapki_text, sup_text):
     out = []
     def check(n, ok):
         out.append((PASS if ok else FAIL, n))
     S = load(src_text, "source_under_test")
-    U = load(uasec_text.replace('if __name__ == "__main__":', "if False:"), "uasec_under_test")
+    U = load(opcuapki_text.replace('if __name__ == "__main__":', "if False:"), "opcuapki_under_test")
     import reporter
     check("the tag map holds exactly the tags the reporter knows", set(S.TAG_MAP.values()) == set(reporter.TAGS) and len(S.TAG_MAP) == len(reporter.TAGS))
     st = lambda v: SimpleNamespace(value=v)
@@ -73,20 +73,20 @@ def static(src_text, uasec_text, sup_text):
     return out
 
 
-def mutations(src_text, uasec_text, sup_text):
-    yield "tag map: a tag the reporter does not know", src_text.replace('"Load_tph": "Load_tph"', '"Load_tph": "Load_tph_x"'), uasec_text, sup_text
-    yield "quality: unknown status counts as Good", src_text.replace("    if status is None:\n        return 0", "    if status is None:\n        return 192"), uasec_text, sup_text
-    yield "quality: Uncertain counts as Good", src_text.replace("{0: 192, 1: 64}", "{0: 192, 1: 192}"), uasec_text, sup_text
-    yield "value: boolean turned into a float", src_text.replace("        return v\n    if isinstance(v, (int", "        return float(v)\n    if isinstance(v, (int"), uasec_text, sup_text
-    yield "time: naive time taken as local", src_text.replace("ts.replace(tzinfo=timezone.utc)", "ts.replace(tzinfo=None)"), uasec_text, sup_text
-    yield "time: server time preferred to source time", src_text.replace("dv.SourceTimestamp or dv.ServerTimestamp", "dv.ServerTimestamp or dv.SourceTimestamp"), uasec_text, sup_text
-    yield "source: a write appears", src_text + "\nasync def poke(node):\n    await node.write_value(1)\n", uasec_text, sup_text
-    yield "source: the gateway is read", src_text.replace("URI = ", "GATEWAY = 'opc.tcp://gateway:4840'\nURI = ", 1), uasec_text, sup_text
-    yield "pki: opcua-sup does not trust the edge", src_text, uasec_text.replace('"scada", "edge", "opcua-sup-local"', '"scada", "opcua-sup-local"'), sup_text
-    yield "pki: the gateway trusts the edge", src_text, uasec_text.replace('"opcua-sup", "scada", "gateway-local"', '"opcua-sup", "scada", "edge", "gateway-local"'), sup_text
-    yield "pki: the edge also pins the gateway", src_text, uasec_text.replace('"edge":      ["opcua-sup"],', '"edge":      ["opcua-sup", "gateway"],'), sup_text
-    yield "pki: the edge shares the collector's uid", src_text, uasec_text.replace('"edge": 10004', '"edge": 10002'), sup_text
-    yield "account: opcua-sup has no account for the edge", src_text, uasec_text, sup_text.replace('"edge":      ("3dg3-demo"', '"edgx":      ("3dg3-demo"')
+def mutations(src_text, opcuapki_text, sup_text):
+    yield "tag map: a tag the reporter does not know", src_text.replace('"Load_tph": "Load_tph"', '"Load_tph": "Load_tph_x"'), opcuapki_text, sup_text
+    yield "quality: unknown status counts as Good", src_text.replace("    if status is None:\n        return 0", "    if status is None:\n        return 192"), opcuapki_text, sup_text
+    yield "quality: Uncertain counts as Good", src_text.replace("{0: 192, 1: 64}", "{0: 192, 1: 192}"), opcuapki_text, sup_text
+    yield "value: boolean turned into a float", src_text.replace("        return v\n    if isinstance(v, (int", "        return float(v)\n    if isinstance(v, (int"), opcuapki_text, sup_text
+    yield "time: naive time taken as local", src_text.replace("ts.replace(tzinfo=timezone.utc)", "ts.replace(tzinfo=None)"), opcuapki_text, sup_text
+    yield "time: server time preferred to source time", src_text.replace("dv.SourceTimestamp or dv.ServerTimestamp", "dv.ServerTimestamp or dv.SourceTimestamp"), opcuapki_text, sup_text
+    yield "source: a write appears", src_text + "\nasync def poke(node):\n    await node.write_value(1)\n", opcuapki_text, sup_text
+    yield "source: the gateway is read", src_text.replace("URI = ", "GATEWAY = 'opc.tcp://gateway:4840'\nURI = ", 1), opcuapki_text, sup_text
+    yield "pki: opcua-sup does not trust the edge", src_text, opcuapki_text.replace('"scada", "edge", "opcua-sup-local"', '"scada", "opcua-sup-local"'), sup_text
+    yield "pki: the gateway trusts the edge", src_text, opcuapki_text.replace('"opcua-sup", "scada", "gateway-local"', '"opcua-sup", "scada", "edge", "gateway-local"'), sup_text
+    yield "pki: the edge also pins the gateway", src_text, opcuapki_text.replace('"edge":      ["opcua-sup"],', '"edge":      ["opcua-sup", "gateway"],'), sup_text
+    yield "pki: the edge shares the collector's uid", src_text, opcuapki_text.replace('"edge": 10004', '"edge": 10002'), sup_text
+    yield "account: opcua-sup has no account for the edge", src_text, opcuapki_text, sup_text.replace('"edge":      ("3dg3-demo"', '"edgx":      ("3dg3-demo"')
 
 
 async def live():
@@ -94,13 +94,13 @@ async def live():
         import asyncua, cryptography  # noqa: F401
     except ImportError as e:
         return [("SKIP", f"live part needs asyncua and cryptography ({e.name} missing)")]
-    import uasec
+    import opcuapki
     import source
     out = []
     def check(n, ok):
         out.append((PASS if ok else FAIL, n))
     d = Path(tempfile.mkdtemp())
-    uasec.init(d)
+    opcuapki.init(d)
     port = 14861
     env = dict(os.environ, VIGILIMEN_PKI_DIR=str(d / "opcua-sup"))
     log = open(d / "sup.log", "w")
@@ -113,7 +113,7 @@ async def live():
             if p.poll() is not None:
                 break
             try:
-                client = await uasec.make_client(url, "edge", "opcua-sup", "edge", "3dg3-demo", pki=d / "edge")
+                client = await opcuapki.make_client(url, "edge", "opcua-sup", "edge", "3dg3-demo", pki=d / "edge")
                 await client.connect()
                 break
             except Exception:
@@ -130,7 +130,7 @@ async def live():
             finally:
                 await client.disconnect()
         try:
-            bad = await uasec.make_client(url, "edge", "opcua-sup", "edge", "wrong", pki=d / "edge")
+            bad = await opcuapki.make_client(url, "edge", "opcua-sup", "edge", "wrong", pki=d / "edge")
             await bad.connect(); await bad.disconnect(); refused = False
         except Exception:
             refused = True

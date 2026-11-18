@@ -40,7 +40,7 @@ for p in ("/opt/vigilimen/gateway", str(Path(__file__).resolve().parent.parent /
 from asyncua import Client          # noqa: E402
 
 sys.path[:0] = ["/opt/vigilimen/gateway", "/tmp", str(Path(__file__).resolve().parent.parent / "plant" / "pki")]
-import uasec                         # noqa: E402  (ADR-023 point 7)
+import opcuapki                         # noqa: E402  (ADR-023 point 7)
 from modbus import Client as Modbus  # noqa: E402
 
 URL = os.environ.get("VIGILIMEN_OPCUA_URL", "opc.tcp://127.0.0.1:4840/vigilimen/conv001/")
@@ -82,7 +82,7 @@ async def main() -> int:
         return 2
     print("FF-27 — conveyor.st trips in the real OpenPLC")
     # Runs inside the gateway container, against its own endpoint: its local identity, pinned to its own certificate.
-    c = await uasec.make_client(URL, os.environ.get("VIGILIMEN_CMD_IDENTITY", "gateway-local"), "gateway", USER, PASSWORD, timeout=10)
+    c = await opcuapki.make_client(URL, os.environ.get("VIGILIMEN_CMD_IDENTITY", "gateway-local"), "gateway", USER, PASSWORD, timeout=10)
     await c.connect()
     try:
         n = await nodes(c)

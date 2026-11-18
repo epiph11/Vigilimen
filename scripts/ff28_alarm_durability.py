@@ -220,8 +220,8 @@ def phase_shelve(conn, args) -> int:
 # --------------------------------------------------------------------------- faults off
 
 async def _faults_off() -> None:
-    import uasec                                 # /opt/vigilimen in the collector image (ADR-023 point 7)
-    client = await uasec.make_client(OPCUA_URL, os.environ.get("VIGILIMEN_CMD_IDENTITY", "tester"), "gateway",
+    import opcuapki                                 # /opt/vigilimen in the collector image (ADR-023 point 7)
+    client = await opcuapki.make_client(OPCUA_URL, os.environ.get("VIGILIMEN_CMD_IDENTITY", "tester"), "gateway",
                                      OPCUA_USER, OPCUA_PASSWORD, timeout=10)   # the `tester` certificate, docker-compose.ff26.yml
     await client.connect()
     try:

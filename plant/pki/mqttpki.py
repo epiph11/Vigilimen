@@ -1,4 +1,4 @@
-"""Lab mini-CA for MQTT (ADR-020 point 2, S5). Separate from the OPC UA lab PKI (uasec.py).
+"""Lab mini-CA for MQTT (ADR-020 point 2, S5). Separate from the OPC UA lab PKI (opcuapki.py).
 
 What it gives:  a certificate authority that signs one certificate per MQTT party (broker, edge, consumer),
 and a CRL, so the broker can verify every client by CHAIN and refuse a revoked one. The broker derives the
@@ -8,11 +8,11 @@ What it is NOT: production PKI. One online CA key, no intermediate, no HSM, no O
 that nobody republishes. Production needs an offline root, an issuing CA, short-lived certificates and
 automated revocation (IEC 62443-3-3 SR 1.8 / 1.9). This proves the mechanism and the refusal.
 
-Why it is separate from uasec.py: OPC UA trusts exact self-signed certificates (an allow-list). MQTT trusts a
+Why it is separate from opcuapki.py: OPC UA trusts exact self-signed certificates (an allow-list). MQTT trusts a
 CA, so a certificate the CA signed is accepted unless revoked. Two trust models must not share a volume, or a
 certificate for one protocol could be presented to the other.
 
-Layout under <root> (the `pki-mqtt` volume). Each service folder is mounted read-only at its own path:
+Layout under <root> (the `pki_mqtt` volume). Each service folder is mounted read-only at its own path:
 
     _ca/ca.key  ca.pem  serial-state          CA private key. NEVER mounted into any service.
     broker/    ca.pem  server.pem  server.key  crl.pem

@@ -18,7 +18,7 @@ Layout, one folder per service (mounted read-only at /pki, so a service sees ONL
 Fail closed: a server without a PKI folder, or with an empty trust list, refuses to start / refuses
 everybody. There is no "no security" fallback switch, on purpose.
 
-    python3 uasec.py init /pki [--tester]       (the pki-init container)
+    python3 opcuapki.py init /pki [--tester]       (the pki-init container)
 """
 
 from __future__ import annotations
@@ -157,8 +157,8 @@ def pki_dir() -> Path:
 
 def _need(path: Path) -> Path:
     if not path.exists():
-        raise SystemExit(f"uasec: {path} is missing. The secure channel has no off switch: run the pki-init service "
-                         f"(docker compose up -d) or generate a lab PKI with 'python3 uasec.py init <dir>'.")
+        raise SystemExit(f"opcuapki: {path} is missing. The secure channel has no off switch: run the pki-init service "
+                         f"(docker compose up -d) or generate a lab PKI with 'python3 opcuapki.py init <dir>'.")
     return path
 
 
@@ -200,7 +200,7 @@ async def secure_server(server, identity: str, pki: Path | None = None) -> None:
 
     server.set_certificate_validator(validate)
     n = len(list(trust.glob("*.der")))
-    print(f"uasec: {identity}: Basic256Sha256 SignAndEncrypt, {n} client certificate(s) trusted", flush=True)
+    print(f"opcuapki: {identity}: Basic256Sha256 SignAndEncrypt, {n} client certificate(s) trusted", flush=True)
 
 
 async def secure_client(client, identity: str, peer: str, pki: Path | None = None) -> None:

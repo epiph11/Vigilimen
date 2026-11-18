@@ -91,7 +91,7 @@ def static_mutations(text: str):
 
 async def live(url: str, identity: str = "collector", peer: str = "opcua-sup") -> list[tuple[str, str, str]]:
     sys.path[:0] = ["/opt/vigilimen", "/tmp", str(Path(__file__).resolve().parent.parent / "plant" / "pki")]
-    import uasec                                     # ADR-023 point 7: the channel is Sign and Encrypt now
+    import opcuapki                                     # ADR-023 point 7: the channel is Sign and Encrypt now
     out: list[tuple[str, str, str]] = []
 
     def check(n: str, ok: bool, why: str) -> None:
@@ -99,7 +99,7 @@ async def live(url: str, identity: str = "collector", peer: str = "opcua-sup") -
 
     from asyncua import Client
     anon = Client(url, timeout=4)
-    await uasec.secure_client(anon, identity, peer)      # trusted certificate, but no account: anonymous
+    await opcuapki.secure_client(anon, identity, peer)      # trusted certificate, but no account: anonymous
     try:
         await anon.connect(); await anon.disconnect(); refused = False
     except Exception:                                        # noqa: BLE001
@@ -107,7 +107,7 @@ async def live(url: str, identity: str = "collector", peer: str = "opcua-sup") -
     check("anonymous sessions are refused", refused, "an endpoint that accepts anonymous is open to every container on the network")
 
     for user, pw in ACCOUNTS.items():
-        c = await uasec.make_client(url, identity, peer, user, pw, timeout=4)
+        c = await opcuapki.make_client(url, identity, peer, user, pw, timeout=4)
         try:
             await c.connect()
         except Exception as e:                               # noqa: BLE001
@@ -157,7 +157,7 @@ def report(title: str, rows) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default=None, help="run the LIVE part against this opcua-sup endpoint")
-    ap.add_argument("--identity", default="collector", help="certificate identity of the client (see plant/pki/uasec.py)")
+    ap.add_argument("--identity", default="collector", help="certificate identity of the client (see plant/pki/opcuapki.py)")
     ap.add_argument("--peer", default="opcua-sup", help="server certificate to pin")
     ap.add_argument("--live-only", action="store_true",
                     help="skip the static part (the source file is not inside the container); needs --url")

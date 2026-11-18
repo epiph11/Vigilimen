@@ -26,7 +26,7 @@ $log = "$logDir\broker-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
 Start-Transcript -Path $log | Out-Null
 
 $net = 'vigilimen-plant_net_dmz'
-$vol = 'vigilimen-plant_pki-mqtt'
+$vol = 'vigilimen-plant_pki_mqtt'
 $img = 'vigilimen-plant-pki-init'
 
 function Stop-Here($why) {

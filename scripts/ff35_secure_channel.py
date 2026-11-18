@@ -7,9 +7,9 @@ network could read the traffic or pose as a client. After: Sign and Encrypt only
 present an application certificate that is on the server's trust list, the server's certificate is
 pinned by the client, and the user account travels inside the encrypted channel.
 
-  STATIC  plant/gateway/opcua_server.py, plant/opcua-sup/opcua_sup.py, plant/pki/uasec.py:
+  STATIC  plant/gateway/opcua_server.py, plant/opcua-sup/opcua_sup.py, plant/pki/opcuapki.py:
           no NoSecurity policy, both servers call secure_server, every client goes through
-          make_client, uasec has no environment switch that turns security off.
+          make_client, opcuapki has no environment switch that turns security off.
           Self-tested with mutations of the source text.
   LIVE    against a running server, as a trusted identity and as everything else:
             - the endpoints on offer are Basic256Sha256 / SignAndEncrypt and nothing else;
@@ -27,9 +27,9 @@ pinned by the client, and the user account travels inside the encrypted channel.
     python3 scripts/ff35_secure_channel.py                         # static + local live (no Docker)
     python3 scripts/ff35_secure_channel.py --static-only
 
-In Docker (from inside the stack; /tmp/uasec.py is the module the images carry):
+In Docker (from inside the stack; /tmp/opcuapki.py is the module the images carry):
     docker cp scripts\\ff35_secure_channel.py vigilimen-collector:/tmp/ff35.py
-    docker cp plant\\pki\\uasec.py vigilimen-collector:/tmp/uasec.py
+    docker cp plant\\pki\\opcuapki.py vigilimen-collector:/tmp/opcuapki.py
     docker exec vigilimen-collector python3 /tmp/ff35.py --url opc.tcp://opcua-sup:4840/vigilimen/conv001/ --identity collector --peer opcua-sup --user historian --password h1st0r1an-demo
 """
 
@@ -51,7 +51,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PLANT = ROOT / "plant"
 sys.path.insert(0, str(PLANT / "pki"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # /tmp/uasec.py inside a container
+sys.path.insert(0, str(Path(__file__).resolve().parent))      # /tmp/opcuapki.py inside a container
 
 PASS, FAIL = "PASS", "FAIL"
 URI = "urn:vigilimen:plant:conv001"
@@ -69,7 +69,7 @@ def code_of(text: str) -> str:
 FILES = {
     "gateway": PLANT / "gateway" / "opcua_server.py",
     "sup": PLANT / "opcua-sup" / "opcua_sup.py",
-    "uasec": PLANT / "pki" / "uasec.py",
+    "opcuapki": PLANT / "pki" / "opcuapki.py",
     "collector": PLANT / "historian" / "collector.py",
     "gw_hc": PLANT / "gateway" / "healthcheck.py",
     "sup_hc": PLANT / "opcua-sup" / "healthcheck.py",
@@ -87,35 +87,35 @@ def static(src: dict[str, str]) -> list[tuple[str, str, str]]:
         out.append((PASS if ok else FAIL, n, why))
 
     code = {k: (v if k.startswith("df_") else code_of(v)) for k, v in src.items()}
-    for k in ("gateway", "sup", "uasec"):
+    for k in ("gateway", "sup", "opcuapki"):
         check(f"{k}: the NoSecurity policy is never offered", "NoSecurity" not in code[k],
               "one NoSecurity endpoint beside the secure one is the endpoint every client will pick")
     for k in ("gateway", "sup"):
-        check(f"{k}: the server is secured through uasec.secure_server", "uasec.secure_server(" in code[k],
+        check(f"{k}: the server is secured through opcuapki.secure_server", "opcuapki.secure_server(" in code[k],
               "a server that sets its own policy can drift from the trust-list rule")
-    check("uasec: only Basic256Sha256 SignAndEncrypt is configured",
-          "SecurityPolicyType.Basic256Sha256_SignAndEncrypt" in code["uasec"]
-          and len(re.findall(r"SecurityPolicyType\.", code["uasec"])) == 1,
+    check("opcuapki: only Basic256Sha256 SignAndEncrypt is configured",
+          "SecurityPolicyType.Basic256Sha256_SignAndEncrypt" in code["opcuapki"]
+          and len(re.findall(r"SecurityPolicyType\.", code["opcuapki"])) == 1,
           "a second policy in the list is a downgrade path")
-    check("uasec: the client certificate must be TRUSTED (trust list enforced)",
-          "TRUSTED_VALIDATION" in code["uasec"] and "PEER_CLIENT" in code["uasec"] and "set_certificate_validator" in code["uasec"],
+    check("opcuapki: the client certificate must be TRUSTED (trust list enforced)",
+          "TRUSTED_VALIDATION" in code["opcuapki"] and "PEER_CLIENT" in code["opcuapki"] and "set_certificate_validator" in code["opcuapki"],
           "the first spike connected with an untrusted certificate because the validator was never attached")
-    check("uasec: the trust folder is re-read at every session (revocation without restart)",
-          "load_trust()" in code["uasec"], "a trust list read once at start cannot revoke anything")
-    check("uasec: the server certificate is pinned and validated by the client",
-          "server_certificate=" in code["uasec"] and "PEER_SERVER" in code["uasec"],
+    check("opcuapki: the trust folder is re-read at every session (revocation without restart)",
+          "load_trust()" in code["opcuapki"], "a trust list read once at start cannot revoke anything")
+    check("opcuapki: the server certificate is pinned and validated by the client",
+          "server_certificate=" in code["opcuapki"] and "PEER_SERVER" in code["opcuapki"],
           "without it a client encrypts to whoever answers, so an impostor server reads the password")
-    check("uasec: authorisation stays per node (a permission ruleset is passed, asyncua's secured default is read-only for User)",
-          "permission_ruleset=_PerNodeRuleset()" in code["uasec"],
+    check("opcuapki: authorisation stays per node (a permission ruleset is passed, asyncua's secured default is read-only for User)",
+          "permission_ruleset=_PerNodeRuleset()" in code["opcuapki"],
           "found by FF-26 on 16 Nov: with the secure channel on, every write by every account was refused"),
-    check("uasec: no environment switch can turn security off",
-          not re.search(r"environ[^\n]*(SECURITY|INSECURE|NOSEC|PLAIN|DISABLE)", code["uasec"], re.I),
+    check("opcuapki: no environment switch can turn security off",
+          not re.search(r"environ[^\n]*(SECURITY|INSECURE|NOSEC|PLAIN|DISABLE)", code["opcuapki"], re.I),
           "a documented off switch is a downgrade attack waiting for a typo in a compose file")
-    check("uasec: a missing PKI folder stops the service (fail closed)", "SystemExit" in code["uasec"],
+    check("opcuapki: a missing PKI folder stops the service (fail closed)", "SystemExit" in code["opcuapki"],
           "falling back to no security when the certificates are missing hides exactly this failure")
     for k, n in (("collector", "the collector"), ("sup", "opcua-sup's upstream client"),
                  ("gw_hc", "the gateway health check"), ("sup_hc", "the opcua-sup health check")):
-        check(f"{n} connects through uasec.make_client", "uasec.make_client(" in code[k] and "Client(" not in code[k].replace("make_client(", ""),
+        check(f"{n} connects through opcuapki.make_client", "opcuapki.make_client(" in code[k] and "Client(" not in code[k].replace("make_client(", ""),
               "a plain asyncua Client() has no security and would be refused: or worse, would need NoSecurity back")
     for k in ("df_gateway", "df_sup", "df_collector", "df_scada"):
         bad = [ln for ln in src[k].splitlines()
@@ -123,7 +123,7 @@ def static(src: dict[str, str]) -> list[tuple[str, str, str]]:
         check(f"{k[3:]} Dockerfile: no '#' after an instruction (Docker reads it as arguments)", not bad,
               f"{bad[:1]}. The 16 Nov build failed on '\"/secure\": not found' because a comment trailed a COPY")
     for k, n in (("df_gateway", "the gateway image"), ("df_sup", "the opcua-sup image"), ("df_collector", "the collector image")):
-        check(f"{n} carries uasec.py", "pki/uasec.py" in src[k], "a service that imports uasec without the file cannot start")
+        check(f"{n} carries opcuapki.py", "pki/opcuapki.py" in src[k], "a service that imports opcuapki without the file cannot start")
     return out
 
 
@@ -134,28 +134,28 @@ def static_mutations(src: dict[str, str]):
         s[key] = src[key].replace(a, b, 1)
         return label, s, must
     return [
-        m("NoSecurity added to the gateway", "gateway", "await uasec.secure_server(",
-          "server.set_security_policy([ua.SecurityPolicyType.NoSecurity]); await uasec.secure_server(",
+        m("NoSecurity added to the gateway", "gateway", "await opcuapki.secure_server(",
+          "server.set_security_policy([ua.SecurityPolicyType.NoSecurity]); await opcuapki.secure_server(",
           "gateway: the NoSecurity policy is never offered"),
-        m("opcua-sup sets its own policy", "sup", "await uasec.secure_server(server, \"opcua-sup\")", "pass",
-          "sup: the server is secured through uasec.secure_server"),
-        m("trust validator detached", "uasec", "server.set_certificate_validator(validate)", "pass",
-          "uasec: the client certificate must be TRUSTED (trust list enforced)"),
-        m("trust list read once", "uasec", "await store.load_trust()", "pass",
-          "uasec: the trust folder is re-read at every session (revocation without restart)"),
-        m("server certificate not pinned", "uasec", "server_certificate=", "x=",
-          "uasec: the server certificate is pinned and validated by the client"),
-        m("default permission ruleset back", "uasec", ", permission_ruleset=_PerNodeRuleset())", ")",
-          "uasec: authorisation stays per node (a permission ruleset is passed, asyncua's secured default is read-only for User)"),
-        m("an off switch", "uasec", "pki = pki or pki_dir()\n    cert = _need(",
+        m("opcua-sup sets its own policy", "sup", "await opcuapki.secure_server(server, \"opcua-sup\")", "pass",
+          "sup: the server is secured through opcuapki.secure_server"),
+        m("trust validator detached", "opcuapki", "server.set_certificate_validator(validate)", "pass",
+          "opcuapki: the client certificate must be TRUSTED (trust list enforced)"),
+        m("trust list read once", "opcuapki", "await store.load_trust()", "pass",
+          "opcuapki: the trust folder is re-read at every session (revocation without restart)"),
+        m("server certificate not pinned", "opcuapki", "server_certificate=", "x=",
+          "opcuapki: the server certificate is pinned and validated by the client"),
+        m("default permission ruleset back", "opcuapki", ", permission_ruleset=_PerNodeRuleset())", ")",
+          "opcuapki: authorisation stays per node (a permission ruleset is passed, asyncua's secured default is read-only for User)"),
+        m("an off switch", "opcuapki", "pki = pki or pki_dir()\n    cert = _need(",
           "pki = pki or pki_dir()\n    if os.environ.get('VIGILIMEN_UA_INSECURE'): return\n    cert = _need(",
-          "uasec: no environment switch can turn security off"),
-        m("comment after a COPY", "df_gateway", "COPY pki/uasec.py /opt/vigilimen/gateway/uasec.py",
-          "COPY pki/uasec.py /opt/vigilimen/gateway/uasec.py   # secure channel",
+          "opcuapki: no environment switch can turn security off"),
+        m("comment after a COPY", "df_gateway", "COPY pki/opcuapki.py /opt/vigilimen/gateway/opcuapki.py",
+          "COPY pki/opcuapki.py /opt/vigilimen/gateway/opcuapki.py   # secure channel",
           "gateway Dockerfile: no '#' after an instruction (Docker reads it as arguments)"),
         m("collector back to a plain client", "collector",
-          "await uasec.make_client(OPCUA_URL, \"collector\", \"opcua-sup\", OPCUA_USER, OPCUA_PASSWORD, timeout=4)",
-          "Client(OPCUA_URL)", "the collector connects through uasec.make_client"),
+          "await opcuapki.make_client(OPCUA_URL, \"collector\", \"opcua-sup\", OPCUA_USER, OPCUA_PASSWORD, timeout=4)",
+          "Client(OPCUA_URL)", "the collector connects through opcuapki.make_client"),
     ]
 
 
@@ -199,7 +199,7 @@ async def _try(c) -> tuple[bool, str]:
 
 async def live(url: str, pki: Path, identity: str, peer: str, user: str, password: str,
                other_peer: str | None, label: str, revoke_dir: Path | None = None, writable: bool = False) -> list[tuple[str, str, str]]:
-    import uasec
+    import opcuapki
     from asyncua import Client, ua
 
     out: list[tuple[str, str, str]] = []
@@ -222,7 +222,7 @@ async def live(url: str, pki: Path, identity: str, peer: str, user: str, passwor
     root.addHandler(cap)
     old = root.level
     root.setLevel(logging.DEBUG)
-    c = await uasec.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
+    c = await opcuapki.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
     ok, why = await _try(c)
     root.removeHandler(cap)
     root.setLevel(old)
@@ -237,7 +237,7 @@ async def live(url: str, pki: Path, identity: str, peer: str, user: str, passwor
 
     # 2b. authorisation survives the secure channel (the bug FF-26 found: every write refused on a secured policy)
     if writable:
-        c = await uasec.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
+        c = await opcuapki.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
         await c.connect()
         try:
             ns = await c.get_namespace_index(URI)
@@ -270,21 +270,21 @@ async def live(url: str, pki: Path, identity: str, peer: str, user: str, passwor
             (t / d).mkdir()
         master = t / "m"
         master.mkdir()
-        uasec._store(master, "evil-client")
+        opcuapki._store(master, "evil-client")
         for ext in (".der", ".key"):
             shutil.copy(master / f"evil-client{ext}", t / "identities" / f"evil-client{ext}")
         shutil.copy(pki / "peers" / f"{peer}.der", t / "peers" / f"{peer}.der")
-        c = await uasec.make_client(url, "evil-client", peer, user, password, timeout=8, pki=t)
+        c = await opcuapki.make_client(url, "evil-client", peer, user, password, timeout=8, pki=t)
         ok3, why3 = await _try(c)
     check("a certificate that is not on the trust list is refused (BadCertificateUntrusted)",
           (not ok3) and "BadCertificateUntrusted" in why3, f"{'connected!' if ok3 else why3}")
 
     # 4. trusted certificate, wrong password / anonymous
-    c = await uasec.make_client(url, identity, peer, user, "not-the-password", timeout=8, pki=pki)
+    c = await opcuapki.make_client(url, identity, peer, user, "not-the-password", timeout=8, pki=pki)
     ok4, why4 = await _try(c)
     check("trusted certificate, wrong password: refused", not ok4, "connected with a wrong password!" if ok4 else why4)
     c = Client(url, timeout=8)
-    await uasec.secure_client(c, identity, peer, pki)       # no set_user: anonymous
+    await opcuapki.secure_client(c, identity, peer, pki)       # no set_user: anonymous
     ok5, why5 = await _try(c)
     check("trusted certificate, anonymous: refused", not ok5, "connected anonymously!" if ok5 else why5)
 
@@ -297,7 +297,7 @@ async def live(url: str, pki: Path, identity: str, peer: str, user: str, passwor
 
     # 6. server authentication: pinned to another server's certificate
     if other_peer:
-        c = await uasec.make_client(url, identity, other_peer, user, password, timeout=8, pki=pki)
+        c = await opcuapki.make_client(url, identity, other_peer, user, password, timeout=8, pki=pki)
         ok7, why7 = await _try(c)
         check(f"a client pinned to {other_peer}'s certificate refuses this server", not ok7,
               "connected to the wrong server!" if ok7 else why7)
@@ -307,10 +307,10 @@ async def live(url: str, pki: Path, identity: str, peer: str, user: str, passwor
         f = revoke_dir / f"{identity}.der"
         saved = f.read_bytes()
         f.unlink()
-        c = await uasec.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
+        c = await opcuapki.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
         ok8, why8 = await _try(c)
         f.write_bytes(saved)
-        c = await uasec.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
+        c = await opcuapki.make_client(url, identity, peer, user, password, timeout=8, pki=pki)
         ok9, why9 = await _try(c)
         check(f"revocation: {identity} removed from the trust folder is refused with no restart", not ok8,
               "still accepted after removal!" if ok8 else why8)
@@ -330,12 +330,12 @@ def _wait_port(port: int, secs: float = 30) -> bool:
 
 
 async def local_live() -> list[tuple[str, str, str]]:
-    import uasec
+    import opcuapki
 
     out: list[tuple[str, str, str]] = []
     with tempfile.TemporaryDirectory() as td:
         pki = Path(td) / "pki"
-        uasec.init(pki)
+        opcuapki.init(pki)
         procs = []
         try:
             gw_port, sup_port = 14850, 14851
@@ -354,7 +354,7 @@ async def local_live() -> list[tuple[str, str, str]]:
             out += await live(f"opc.tcp://127.0.0.1:{sup_port}/vigilimen/conv001/", pki / "collector", "collector", "opcua-sup",
                               "historian", "h1st0r1an-demo", None, "opcua-sup", revoke_dir=pki / "opcua-sup" / "trust")
             # cross-check: the collector (a read identity) is trusted by opcua-sup but must NOT be accepted by the gateway
-            import uasec as u
+            import opcuapki as u
             x = Path(td) / "collector-vs-gateway"
             for d in ("identities", "peers"):
                 (x / d).mkdir(parents=True)
