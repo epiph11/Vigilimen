@@ -61,6 +61,7 @@ PLANT = Path(__file__).resolve().parent.parent / "plant"
 FILES = [PLANT / "docker-compose.yml", PLANT / "docker-compose.plcio.yml"]
 EXPECTED = {"plc-control", "plc-safety", "gateway", "scada", "historian", "collector", "fw-cell", "opcua-sup", "pki-init"}
 S5_SERVICES = {"edge", "broker"}
+HARD = {"read_only": True, "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "mem_limit": "128m", "pids_limit": 64}
 FWCELL_CAPS = {"NET_ADMIN", "SETUID", "SETGID"}
 PASS, FAIL = "PASS", "FAIL"
 
@@ -233,6 +234,17 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
     odd_s = sorted(n for n in svcs if not kebab.match(n))
     check("services are named in kebab-case (docs/architecture/naming.md)", not odd_s,
           f"not kebab-case: {odd_s}. Services, containers and folders use hyphens: opcua-sup, pki-init")
+    soft = []
+    for s5 in sorted(S5_SERVICES & set(svcs)):
+        v = svcs[s5]
+        miss = [k for k, ok in (("read_only", v.get("read_only") is True),
+                                ("cap_drop ALL", set(v.get("cap_drop") or []) == {"ALL"}),
+                                ("no-new-privileges", "no-new-privileges:true" in (v.get("security_opt") or [])),
+                                ("mem_limit", bool(v.get("mem_limit"))), ("pids_limit", bool(v.get("pids_limit")))) if not ok]
+        if miss:
+            soft.append(f"{s5}: {', '.join(miss)}")
+    check("the edge and the broker are hardened: read-only root, no capabilities, no new privileges, memory and process limits",
+          not soft, f"missing: {soft}. These two sit on the boundary; the compose is the only place the hardening is written down")
     plc_mode = str((svcs.get("gateway", {}).get("environment") or {}).get("VIGILIMEN_PLC_LINK", ""))
     check("the compose default is the PLC link (embedded needs an explicit opt-out)",
           plc_mode.replace(" ", "") == "${VIGILIMEN_PLC_LINK:-modbus}",
@@ -254,9 +266,9 @@ def s5_target(c: dict) -> dict:
     d["networks"].setdefault("net_dmz", {"internal": True})
     d["networks"].setdefault("net_hostleg", {"internal": False})
     d["services"].setdefault("edge", {"image": "edge", "networks": ["net_edgelink", "net_dmz"],
-                                      "sysctls": {"net.ipv4.ip_forward": "0"}})
+                                      "sysctls": {"net.ipv4.ip_forward": "0"}, **HARD})
     d["services"].setdefault("broker", {"image": "mosquitto", "networks": ["net_dmz", "net_hostleg"],
-                                        "ports": ["127.0.0.1:18883:8883"]})
+                                        "ports": ["127.0.0.1:18883:8883"], **HARD})
     return d
 
 
@@ -327,6 +339,7 @@ def s5_mutations(t: dict):
         d = copy.deepcopy(t); fn(d); return label, d, must_fail
     sv = lambda d, n: d["services"][n]                                               # noqa: E731
     add = lambda d, n, net: sv(d, n).__setitem__("networks", list(sv(d, n)["networks"]) + [net])   # noqa: E731
+    HARDENED = "the edge and the broker are hardened: read-only root, no capabilities, no new privileges, memory and process limits"
     EDGE_NETS, BROKER_NETS = "the edge is on exactly net_edgelink and net_dmz", "the broker is on exactly net_dmz and net_hostleg"
     return [
         m("S5: the edge joins net_supervisory (sees scada, historian, collector)", lambda d: add(d, "edge", "net_supervisory"), EDGE_NETS),
@@ -360,6 +373,10 @@ def s5_mutations(t: dict):
           "nothing configured for gateway, collector, scada, edge or broker names the safety controller"),
         m("S5: the edge gets a capability", lambda d: sv(d, "edge").__setitem__("cap_add", ["NET_ADMIN"]),
           "no host networking, privileged mode, links, extra_hosts or added capabilities (except fw-cell's three)"),
+        m("S5: the edge has a writable root filesystem", lambda d: sv(d, "edge").pop("read_only"), HARDENED),
+        m("S5: the edge keeps its capabilities", lambda d: sv(d, "edge").pop("cap_drop"), HARDENED),
+        m("S5: the broker can gain privileges", lambda d: sv(d, "broker").pop("security_opt"), HARDENED),
+        m("S5: the broker has no memory limit", lambda d: sv(d, "broker").pop("mem_limit"), HARDENED),
         m("S5: opcua-sup drops its edge link", lambda d: sv(d, "opcua-sup").__setitem__("networks", ["net_supervisory"]),
           "opcua-sup is on exactly net_supervisory and net_edgelink"),
         m("S5: an unreviewed twelfth container", lambda d: d["services"].__setitem__("debug", {"image": "alpine", "networks": ["net_dmz"]}),

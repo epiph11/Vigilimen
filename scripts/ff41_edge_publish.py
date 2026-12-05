@@ -5,15 +5,17 @@
 Starts a real Mosquitto with the PRODUCTION configuration and ACL (plant/broker, only the paths changed) and a lab
 MQTT CA, then drives plant/edge/publisher.py through four situations while a consumer (identity `consumer`) listens:
 
+  0 backlog     200 messages are queued BEFORE the start and must drain (publish() is slowed by 2 ms to widen a race: the
+                deadlock found on 19 Nov 2026 only shows when an acknowledgement arrives while the pump is inside publish()).
   1 normal      20 messages go through; the queue empties; the consumer sees seq 1..20 in order.
   2 frozen      the broker process is stopped (SIGSTOP): the edge is connected but nothing is acknowledged. The queue
                 MUST keep all 10 messages (this is the per-message acknowledgement proof). On SIGCONT they arrive.
   3 cut         the broker is killed, 10 messages are queued, the broker comes back: all arrive, first-arrivals in seq order.
   4 restart     the broker is killed, 10 messages are queued, the EDGE is stopped and started again on the same file,
                 the broker comes back: all arrive (the queue, not the process memory, is the authority).
-  end           the consumer saw exactly (edge, 1..50), the queue is empty, the drop counters are 0.
+  end           the consumer saw exactly (edge, 1..250), the queue is empty, the drop counters are 0.
 
-Then 3 mutations of the publisher (ack on send, replay in reverse, queue discarded at start) must each be caught.
+Then 4 mutations of the publisher (ack on send, replay in reverse, queue discarded at start, the lock held across paho's publish()) must each be caught.
 Needs: mosquitto, paho-mqtt 2.x, cryptography, a POSIX system. Skipped, with a message, when one is missing.
 
     python3 scripts/ff41_edge_publish.py
@@ -27,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plant" / "edge"))
 sys.path.insert(0, str(ROOT / "plant" / "pki"))
 PORT = 18884
+BACKLOG = 200
 T0_ISO = None
 
 
@@ -123,6 +126,24 @@ def wait(cond, t=12.0):
     return cond()
 
 
+def stop_bounded(pub, seconds=5.0):
+    """Stop a publisher without trusting it to stop: a deadlocked one (the mutation) never returns from loop_stop()."""
+    t = threading.Thread(target=pub.stop, daemon=True)
+    t.start()
+    t.join(seconds)
+
+
+def widen(pub):
+    """The instrument widens the race: publish() takes 2 ms more, so that an acknowledgement is likely to arrive while the
+    pump is inside it. Without this a fast local broker hides a locking fault that a slow volume or network exposes."""
+    orig = pub.client.publish
+    def slow(*a, **k):
+        time.sleep(0.002)
+        return orig(*a, **k)
+    pub.client.publish = slow
+    return pub
+
+
 def scenario(PubClass):
     """Return the list of failed property names for this publisher class."""
     import message as M
@@ -137,9 +158,10 @@ def scenario(PubClass):
     b = Broker(d)
     b.start()
     cons = Consumer(b.pki / "consumer")
+    time.sleep(1.5)                                   # let the consumer's subscription settle
     qpath = str(d / "edge.db")
     q = EdgeQueue(qpath, max_items=1000)
-    pub = PubClass(q, "localhost", PORT, str(b.pki / "edge"))
+    pub = widen(PubClass(q, "localhost", PORT, str(b.pki / "edge")))
     t0 = datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)
     nxt = [0]
     def add(n):
@@ -147,13 +169,16 @@ def scenario(PubClass):
             q.enqueue("baseline", M.topic("mine1", "CONV-001", "Speed_mps"),
                       lambda s: M.payload("edge1", "mine1", "CONV-001", "Speed_mps", 1.0, 192, t0, s))
     try:
+        add(BACKLOG)                                  # queued BEFORE the start: what a restart after an outage looks like
         pub.start()
         wait(lambda: pub.connected_once, 8)
         check("the edge connects with its certificate", pub.connected_once)
+        check("0 backlog: 200 messages queued before the start drain (no deadlock under load)", wait(lambda: q.stats()["depth"] == 0, 30))
+        check("0 backlog: the consumer sees 1..200", wait(lambda: cons.got() >= set(range(1, BACKLOG + 1)), 10))
         add(20)
         check("1 normal: the queue empties", wait(lambda: q.stats()["depth"] == 0))
-        check("1 normal: the consumer sees 1..20", wait(lambda: cons.got() == set(range(1, 21))))
-        check("1 normal: topics and order are right", [s for _, s, _ in cons.seen][:20] == list(range(1, 21))
+        check("1 normal: the consumer sees the next 20", wait(lambda: cons.got() >= set(range(BACKLOG + 1, BACKLOG + 21))))
+        check("1 normal: topics and order are right", [s for _, s in cons.first] == sorted(s for _, s in cons.first)
               and all(t == "vigilimen/v1/mine1/CONV-001/Speed_mps" for _, _, t in cons.seen))
         # 2 frozen: connected, but no acknowledgement
         b.freeze()
@@ -162,7 +187,7 @@ def scenario(PubClass):
         check("2 frozen: nothing is acknowledged, so the queue keeps all 10", q.stats()["depth"] == 10)
         b.thaw()
         check("2 frozen: they are acknowledged once the broker answers", wait(lambda: q.stats()["depth"] == 0))
-        check("2 frozen: the consumer sees 21..30", wait(lambda: cons.got() >= set(range(21, 31))))
+        check("2 frozen: the consumer sees the next 10", wait(lambda: cons.got() >= set(range(BACKLOG + 21, BACKLOG + 31))))
         # 3 cut
         b.kill()
         time.sleep(0.5)
@@ -171,29 +196,26 @@ def scenario(PubClass):
         check("3 cut: the queue keeps all 10 while the broker is gone", q.stats()["depth"] == 10)
         b.start()
         check("3 cut: they are delivered after the reconnect", wait(lambda: q.stats()["depth"] == 0, 20))
-        check("3 cut: the consumer sees 31..40", wait(lambda: cons.got() >= set(range(31, 41)), 15))
+        check("3 cut: the consumer sees the next 10", wait(lambda: cons.got() >= set(range(BACKLOG + 31, BACKLOG + 41)), 15))
         # 4 restart of the edge during an outage
         b.kill()
         time.sleep(0.5)
         add(10)
-        pub.stop(); q.close()
+        stop_bounded(pub); q.close()
         q = EdgeQueue(qpath, max_items=1000)
         check("4 restart: the 10 messages are still on disk", q.stats()["depth"] == 10)
-        pub = PubClass(q, "localhost", PORT, str(b.pki / "edge"))
+        pub = widen(PubClass(q, "localhost", PORT, str(b.pki / "edge")))
         pub.start()
         b.start()
         check("4 restart: they are delivered by the new process", wait(lambda: q.stats()["depth"] == 0, 20))
-        check("4 restart: the consumer sees 41..50", wait(lambda: cons.got() >= set(range(41, 51)), 15))
+        check("4 restart: the consumer sees the last 10", wait(lambda: cons.got() >= set(range(BACKLOG + 41, BACKLOG + 51)), 15))
         st = q.stats()
-        check("end: the consumer saw exactly seq 1..50", cons.got() == set(range(1, 51)))
+        check("end: the consumer saw exactly seq 1..250", cons.got() == set(range(1, BACKLOG + 51)))
         firsts = [s for _, s in cons.first]
         check("end: first arrivals are in seq order", firsts == sorted(firsts))
         check("end: nothing was dropped", st["dropped_baseline"] == 0 and st["dropped_exception"] == 0 and st["depth"] == 0)
     finally:
-        try:
-            pub.stop()
-        except Exception:
-            pass
+        stop_bounded(pub)
         cons.stop(); b.kill()
         shutil.rmtree(d, ignore_errors=True)
     return bad
@@ -214,6 +236,19 @@ def main():
     for x in bad:
         print("  FAILED:", x)
     missed = 0
+    class OldLocking(Quiet):
+        """The 19 Nov 2026 fault: the lock is held across paho's publish()."""
+        def _send_pending(self):
+            for seq, topic, payload, _k in self._pending():
+                with self._lock:
+                    if len(self._sent) >= self.window:
+                        return
+                    if seq in self._sent:
+                        continue
+                    info = self.client.publish(topic, payload, qos=1)
+                    self._sent.add(seq)
+                    self._inflight[info.mid] = seq
+                self.published += 1
     muts = [
         ("publisher: the queue is acknowledged when the message is SENT, not when the broker answers",
          type("M1", (Quiet,), {"_after_send": lambda s, seq: s.queue.ack(seq)})),
@@ -221,6 +256,7 @@ def main():
          type("M2", (Quiet,), {"_pending": lambda s: list(reversed(s.queue.peek(0, s.window * 2)))})),
         ("publisher: the queue is discarded at start",
          type("M3", (Quiet,), {"_on_start": lambda s: [s.queue.ack(r[0]) for r in s.queue.peek(0, 100000)]})),
+        ("publisher: the lock is held across paho's publish() (the deadlock found on 19 Nov 2026)", OldLocking),
     ]
     if not bad:
         for name, cls in muts:

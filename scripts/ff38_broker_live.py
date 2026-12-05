@@ -61,9 +61,14 @@ def _utf(s: str) -> bytes:
     return len(b).to_bytes(2, "big") + b
 
 
+KEEPALIVE = 30          # seconds, announced in CONNECT; the broker drops a client silent for 1.5 x this
+PING_EVERY = 10         # seconds without sending anything before messages() sends PINGREQ
+
+
 class Mqtt:
     def __init__(self, sock: ssl.SSLSocket):
         self.s = sock
+        self.last_tx = time.time()
 
     def _read(self, n: int) -> bytes:
         buf = b""
@@ -92,7 +97,7 @@ class Mqtt:
         return h >> 4, h & 15, self._read(n)
 
     def connect(self, client_id: str) -> int:
-        body = _utf("MQTT") + bytes([4, 0x02]) + (30).to_bytes(2, "big") + _utf(client_id)
+        body = _utf("MQTT") + bytes([4, 0x02]) + KEEPALIVE.to_bytes(2, "big") + _utf(client_id)
         self.s.sendall(bytes([0x10]) + _varlen(len(body)) + body)
         p = self.packet(5)
         if p is None or p[0] != 2:
@@ -111,16 +116,28 @@ class Mqtt:
         body = _utf(topic) + payload
         self.s.sendall(bytes([0x30 | (1 if retain else 0)]) + _varlen(len(body)) + body)
 
-    def messages(self, seconds: float) -> list[tuple[str, bytes]]:
-        """Collect PUBLISH packets for `seconds`. ConnectionError if the broker closes the connection."""
+    def ping_if_due(self) -> None:
+        if time.time() - self.last_tx >= PING_EVERY:
+            self.s.sendall(bytes([0xC0, 0x00]))
+            self.last_tx = time.time()
+
+    def messages(self, seconds: float, on_message=None, keep_alive: bool = False) -> list[tuple[str, bytes]]:
+        """Collect PUBLISH packets for `seconds`. ConnectionError if the broker closes the connection: the returned list
+        is then lost, so a caller that must not lose anything passes on_message(topic, payload), called as each packet
+        arrives. A caller that listens longer than the keepalive passes keep_alive=True (PINGREQ when silent)."""
         out, end = [], time.time() + seconds
         while time.time() < end:
-            p = self.packet(max(0.05, end - time.time()))
+            if keep_alive:
+                self.ping_if_due()
+            p = self.packet(max(0.05, min(1.0, end - time.time())))
             if p is None:
                 continue
             if p[0] == 3:
                 tl = int.from_bytes(p[2][:2], "big")
-                out.append((p[2][2:2 + tl].decode(), p[2][2 + tl:]))
+                msg = (p[2][2:2 + tl].decode(), p[2][2 + tl:])
+                out.append(msg)
+                if on_message:
+                    on_message(*msg)
         return out
 
     def close(self) -> None:

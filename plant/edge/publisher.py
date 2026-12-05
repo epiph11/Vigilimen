@@ -29,8 +29,13 @@ class Publisher:
     def __init__(self, queue, host: str, port: int, cert_dir: str, client_id: str = "edge", window: int = 50,
                  log=print):
         self.queue, self.window, self.log = queue, window, log
+        # This lock guards three small sets and NOTHING ELSE. It is never held while paho is called: paho's network thread
+        # holds its own mutex while it calls on_publish, and publish() takes that same mutex, so holding this lock across
+        # publish() deadlocks both threads (found 19 Nov 2026, docs/runs/NOTES.md; FF-41 backlog stage).
         self._lock = threading.Lock()
-        self._inflight: dict[int, int] = {}          # mid -> seq: sent, not yet acknowledged by the broker
+        self._sent: set[int] = set()                 # seqs handed to paho and not yet acknowledged (the window counts these)
+        self._inflight: dict[int, int] = {}          # mid -> seq, once publish() has returned the mid
+        self._early: set[int] = set()                # mids whose ack arrived before the mid was registered
         self._stop = threading.Event()
         self.published = 0
         self.acked = 0
@@ -71,24 +76,33 @@ class Publisher:
 
     def inflight(self) -> int:
         with self._lock:
-            return len(self._inflight)
+            return len(self._sent)
 
     # -- callbacks (paho network thread) --------------------------------------------------------------
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code.is_failure:
-            self.log(f"edge: broker refused the connection: {reason_code}")
+            self.log(f"broker refused the connection: {reason_code}")
             return
         self.connected_once = True
-        self.log(f"edge: connected to the broker (session present: {flags.session_present})")
+        self.log(f"connected to the broker (session present: {flags.session_present})")
 
     def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties):
-        self.log(f"edge: disconnected from the broker ({reason_code}); the queue keeps everything")
+        self.log(f"disconnected from the broker ({reason_code}); the queue keeps everything")
 
     def _on_publish(self, client, userdata, mid, reason_code, properties):
         with self._lock:
             seq = self._inflight.pop(mid, None)
-        if seq is not None and self.queue.ack(seq):
+            if seq is None:
+                self._early.add(mid)                 # the pump has not registered this mid yet: it will settle it
+                return
+        self._settle(seq)
+
+    def _settle(self, seq: int) -> None:
+        """The broker acknowledged this message: take it out of the queue (outside the lock), then out of the window."""
+        if self.queue.ack(seq):
             self.acked += 1
+        with self._lock:
+            self._sent.discard(seq)
 
     # -- pump (own thread) ----------------------------------------------------------------------------
     def _pump(self) -> None:
@@ -100,13 +114,23 @@ class Publisher:
     def _send_pending(self) -> None:
         for seq, topic, payload, _kind in self._pending():
             with self._lock:
-                if len(self._inflight) >= self.window:
+                if len(self._sent) >= self.window:
                     return
-                if seq in self._inflight.values():
+                if seq in self._sent:
                     continue
-                info = self.client.publish(topic, payload, qos=1)
-                if info.rc != mqtt.MQTT_ERR_SUCCESS:
-                    return                                   # not sent: it stays in the queue, we try again
-                self._inflight[info.mid] = seq
+                self._sent.add(seq)
+            info = self.client.publish(topic, payload, qos=1)          # no lock held here
+            if info.rc != mqtt.MQTT_ERR_SUCCESS:
+                with self._lock:
+                    self._sent.discard(seq)                            # not sent: it stays in the queue, we try again
+                return
+            with self._lock:
+                early = info.mid in self._early
+                if early:
+                    self._early.discard(info.mid)
+                else:
+                    self._inflight[info.mid] = seq
             self.published += 1
+            if early:
+                self._settle(seq)
             self._after_send(seq)
