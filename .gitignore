@@ -87,3 +87,8 @@ docs/runs/*.log
 
 .$*.bkp
 .$*.dtmp
+
+docs/VIGILIMEN-technical-spec.pdf
+pilotage/walkthrough.pdf
+pilotage/Guide du code Vigilimen.*
+docs/sbom/*/*.json

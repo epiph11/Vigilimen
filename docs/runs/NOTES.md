@@ -540,3 +540,8 @@ SBOM AND SCAN (log `docs/sbom/20261209-194834/`, tools anchore/syft and aquasec/
 - Finding repeated on 2.0.22: a revoked certificate is still accepted until the broker restarts (the CRL is not re-read). Unchanged from 2.0.20.
 - Scan (docs/sbom/20261209-204003): mosquitto 2.0.22 is on Alpine 3.23.8: 21 packages, 0 CRITICAL, 7 HIGH (CVE-2026-107494 and CVE-2026-124709 in libcrypto3/libssl3 3.5.9-r0 -> 3.5.10-r0; CVE-2026-140044 in busybox, busybox-binsh, ssl_client r30 -> r31). Before (2.0.20, Alpine 3.20.6): 2 CRITICAL, 17 HIGH.
 - Decision: no `apk upgrade` layer (it would make the build depend on the repositories of the day and undo FF-20). The 7 HIGH are accepted in docs/VIGILIMEN-scan-policy.md, to be cleared by the next pinned digest.
+
+## 09/12/2026 - S5: broker healthcheck left as a port check, on purpose; stale headers corrected
+- Looked at a real MQTT/TLS check. The broker image (Alpine 3.23.8) holds busybox only: no mosquitto client, no openssl binary (SBOM). A check from inside needs a client certificate; the broker folder holds none and the server certificate cannot stand in (EKU serverAuth only). Adding a low-rights 'health' identity would put a client key on the broker and touch FF-36/37/22/38 for a gain FF-38 already gives. Not done.
+- Kept: `nc -z 127.0.0.1 8883`. The proof that the broker serves is FF-38 live and the FF-42 flow. Known cost: an 'unexpected eof' line every 15 s in the broker log. Comment in docker-compose.yml rewritten to say this.
+- Stale comments corrected (no behaviour change): mosquitto.conf header ('NOT run', CRL, TLS 1.1 now cite FF-38), opcua_sup.py docstring ('NOT YET DONE' secure channel: FF-35 proves it). ff20, ff22, ff36, ff37 re-run after the edits: pass.

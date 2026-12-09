@@ -361,8 +361,10 @@ services:
     depends_on:
       pki-init:
         condition: service_completed_successfully
-    # Weak by design: "the TLS port is open". A real check needs a client certificate, which the broker
-    # folder does not hold. The live proof is the broker FF (to write), not this line.
+    # Weak by design: "the TLS port is open" (the image holds only busybox: no mosquitto client, no openssl).
+    # A real MQTT-over-TLS check needs a client certificate, which the broker folder deliberately does not hold,
+    # and the server certificate cannot stand in (its EKU is serverAuth only). The proof that the broker really
+    # serves is FF-38 (live) and the FF-42 flow, not this line. Cost: an "unexpected eof" line in the log every 15 s.
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 8883 || exit 1"]
       interval: 15s

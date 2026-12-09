@@ -29,9 +29,10 @@ ADDRESS SPACE ORDER
   the SCADA bindings for them do not move. Plc* status follows (i=13..15 here, not
   20..22 as on the gateway). Nothing the SCADA binds sits after them.
 
-NOT YET DONE (ADR-023 point 7): the secure channel (Sign and Encrypt, application
-certificates, per-identity roles). This server uses the lab's NoSecurity policy with
-named accounts, like the gateway. Recorded as a lab concession, not as the design.
+SECURITY (ADR-023 point 7): the secure channel (Sign and Encrypt, application
+certificates) is in place and proven by FF-35; the code below is what runs. The earlier
+"NoSecurity lab concession" no longer applies. See docs/runs/NOTES.md (FF-35) for what
+the proof covers.
 """
 
 from __future__ import annotations
