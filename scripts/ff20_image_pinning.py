@@ -133,7 +133,7 @@ def pinned_view(docker: dict[str, str], compose: dict) -> tuple[dict[str, str], 
 
 
 def load() -> tuple[dict[str, str], dict]:
-    docker = {str(p.relative_to(PLANT)): p.read_text(encoding="utf-8") for p in sorted(PLANT.glob("*/Dockerfile"))}
+    docker = {p.relative_to(PLANT).as_posix(): p.read_text(encoding="utf-8") for p in sorted(PLANT.glob("*/Dockerfile"))}
     compose = yaml.load((PLANT / "docker-compose.yml").read_text(encoding="utf-8"), _StrictLoader)
     return docker, compose
 

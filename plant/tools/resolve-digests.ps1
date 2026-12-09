@@ -16,7 +16,13 @@ $ErrorActionPreference = 'Continue'
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $refs = @(python "$root\scripts\pin_images.py" --list | Where-Object { $_.Trim() })
 if (-not $refs.Count) { Write-Host "Nothing to resolve: no unpinned image."; exit 0 }
+$out = "$root\plant\image-digests.json"
 $map = [ordered]@{}
+# keep what is already recorded: this file is the record of everything pinned, not only of this run
+if (Test-Path $out) {
+    $old = Get-Content $out -Raw | ConvertFrom-Json
+    foreach ($p in $old.PSObject.Properties) { $map[$p.Name] = $p.Value }
+}
 $fail = 0
 foreach ($ref in $refs) {
     Write-Host "pulling $ref"
@@ -31,7 +37,6 @@ foreach ($ref in $refs) {
     $map[$ref] = $d
 }
 if ($fail) { Write-Host "`n$fail reference(s) could not be resolved. Nothing written."; exit 1 }
-$out = "$root\plant\image-digests.json"
 ($map | ConvertTo-Json) | Set-Content -Path $out -Encoding ASCII
 Write-Host "`nWrote $out"
 Write-Host "Next: python scripts\pin_images.py plant\image-digests.json ; git diff plant/ ; docker compose build ; then the validations."

@@ -268,7 +268,10 @@ def phase_main() -> None:
 
     cons_pub.publish(ROOT_TOPIC + "lab/CONV-001/forged", b"forged")
     got = [t for t, _ in cons.messages(3)]
-    report("PASS" if not got else "FAIL", "the consumer cannot publish (nobody receives what it sends, its own subscription included)", f"received {got}")
+    # The live edge publishes real telemetry to this broker all the time, so "nothing arrives" is not the claim:
+    # the claim is that THIS message, on its own topic, does not arrive.
+    T_FORGED = ROOT_TOPIC + "lab/CONV-001/forged"
+    report("PASS" if T_FORGED not in got else "FAIL", "the consumer cannot publish (its message on its own topic reaches nobody, its own subscription included)", f"forged topic received: {T_FORGED in got}; other topics seen (live edge, ignored): {len(got)}")
 
     edge_pub.publish(ROOT_TOPIC + "lab/CONV-001/retained", b"keep me", retain=True)
     cons.messages(1.5)
@@ -276,7 +279,8 @@ def phase_main() -> None:
     if ok:
         late.subscribe(ROOT_TOPIC + "#")
         got = [t for t, _ in late.messages(2)]
-        report("PASS" if not got else "FAIL", "retained telemetry is switched off (a consumer that arrives late gets nothing)", f"late consumer received {got}")
+        T_RET = ROOT_TOPIC + "lab/CONV-001/retained"
+        report("PASS" if T_RET not in got else "FAIL", "retained telemetry is switched off (a consumer that arrives late does not get the retained message)", f"retained topic received: {T_RET in got}; other topics seen (live edge, ignored): {len(got)}")
         late.close()
 
     try:
