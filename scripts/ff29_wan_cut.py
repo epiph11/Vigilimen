@@ -4,14 +4,17 @@
 
 Three roles, one file:
 
-  record     (inside a container on net_dmz, as `consumer`)  subscribes to vigilimen/v1/# for N seconds and writes one JSON
+  record     (inside a container on net_dmz, as `consumer`)  subscribes to vigilimen/v1/# and writes one JSON
              line per message, with the arrival time of the CONTAINER clock. It reconnects if the broker drops it.
+             It stops when the stop file appears (the script creates it after the recovery) or, as a safety ceiling,
+             after N seconds, and then writes a `recorder_end` line. (8 Dec 2026: a fixed N shorter than the real cut
+             made the 60-minute run unusable, see docs/runs/NOTES.md.)
   stats      (inside the edge container)  prints the queue's counters from /data/edge.db, read-only.
   verify     (on the host, pure)  reads the recording and the cut window (container clock, from `date +%s` in the edge
              container) and applies the criteria below.
-  selftest   (anywhere, pure)  the verifier on a synthetic good run, then on 11 broken runs (each must be caught), then the recorder's MQTT client on a fake socket.
+  selftest   (anywhere, pure)  the verifier on a synthetic good run, then on 13 broken runs (each must be caught), then the recorder's MQTT client on a fake socket.
 
-Criteria (verify): the recorder never lost its connection (otherwise the run proves nothing); messages well formed and on their own topic; no gap in seq (zero loss); first arrivals in seq order
+Criteria (verify): the recorder never lost its connection and was still listening after the recovery (otherwise the run proves nothing); messages well formed and on their own topic; no gap in seq (zero loss); first arrivals in seq order
 (ordered replay); the edge's drop counter is 0 (loss is never silent and here it must also be absent); the cut really cut
 (nothing new arrives during it); every tag kept being sampled during the cut; what was stamped during the cut arrives AFTER
 it, with its source time intact; the injected vibration spike is in the stream; the stream resumes within 60 s; the queue
@@ -35,15 +38,19 @@ def epoch(ts: str) -> float:
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp()
 
 
-def verify(recs, cut_start, cut_end, drops, depth_end=0, expect_spike=True):
+def verify(recs, cut_start, cut_end, drops, depth_end=0, expect_spike=True, min_after=120):
     """-> list of (ok, name, detail)."""
     out = []
     def check(name, ok, detail=""):
         out.append((bool(ok), name, detail))
-    lost = [r for r in recs if "event" in r]
+    lost = [r for r in recs if r.get("event") == "recorder_lost"]
+    ends = [r for r in recs if r.get("event") == "recorder_end"]
     recs = sorted((r for r in recs if "event" not in r), key=lambda r: r["t"])
     check("the instrument is valid: the recorder never lost its connection", not lost,
           f"{len(lost)} loss(es)" + (f", first: {lost[0].get('why')}" if lost else ""))
+    end_t = max((r["t"] for r in ends), default=None)
+    check("the instrument is valid: the recorder was still listening after the recovery", end_t is not None and end_t >= cut_end + min_after,
+          "no recorder_end line" if end_t is None else f"it stopped {end_t - cut_end:+.0f} s from the cut's end; needed >= +{min_after} s")
     check("the recording is not empty", len(recs) > 0, f"{len(recs)} messages")
     if not recs:
         return out
@@ -109,6 +116,7 @@ def synthetic(t0=1_800_000_000, cut=(120, 420), total=600):
     ts_sorted = sorted(r["t"] for r in burst)
     for r, t in zip(burst, ts_sorted):
         r["t"] = t
+    recs.append({"t": ce + 200, "event": "recorder_end"})
     return recs, cs, ce
 
 
@@ -129,16 +137,18 @@ def selftest():
         mut("a message is lost in the middle", lambda r: [x for i, x in enumerate(r) if i != mid]),
         mut("replay out of order", _swap),
         mut("a message arrives during the cut", lambda r: _early(r, cs)),
-        mut("the spike is missing", lambda r: [x for x in r if not (x["body"]["tag"] == "Vibration_mms" and x["body"]["value"] == 8.0)]),
+        mut("the spike is missing", lambda r: [x for x in r if not (x.get("body", {}).get("tag") == "Vibration_mms" and x["body"]["value"] == 8.0)]),
         mut("a message on the wrong topic", lambda r: (r[3].__setitem__("topic", "vigilimen/v1/PilbaraSite/CONV001/Other") or r)),
         mut("the drop counter is not zero", None, drops=2),
-        mut("one tag stops being sampled during the cut", lambda r: [x for x in r if not (x["body"]["tag"] == "Current_A" and cs + 15 <= epoch(x["body"]["ts_src"]) <= ce - 5)]),
+        mut("one tag stops being sampled during the cut", lambda r: [x for x in r if not (x.get("body", {}).get("tag") == "Current_A" and cs + 15 <= epoch(x["body"]["ts_src"]) <= ce - 5)]),
         mut("the stream resumes late", lambda r: [dict(x, t=x["t"] + 120) if x["t"] >= ce else x for x in r]),
         mut("the queue is not drained", None, depth=500),
         mut("an empty recording", lambda r: []),
         mut("the recorder lost its connection", lambda r: r + [{"t": cs, "event": "recorder_lost", "why": "closed"}]),
+        mut("the recorder stopped before the recovery ended (the 8 Dec 2026 run)", lambda r: [dict(x, t=ce - 10) if x.get("event") == "recorder_end" else x for x in r]),
+        mut("the recorder never wrote its end line", lambda r: [x for x in r if x.get("event") != "recorder_end"]),
     ])
-    print(f"FF-29 selftest: 11 mutations, {missed} not caught")
+    print(f"FF-29 selftest: 13 mutations, {missed} not caught")
     missed += client_selftest()
     return 1 if missed else 0
 
@@ -189,7 +199,7 @@ def _early(r, cs):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-def record(out, seconds):
+def record(out, seconds, stop_file=None):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import ff38_broker_live as B
     end = time.time() + seconds
@@ -201,21 +211,25 @@ def record(out, seconds):
         f.write(json.dumps({"t": time.time(), "topic": topic, "body": json.loads(payload)}) + "\n")
         n += 1
 
-    while time.time() < end:
+    def stopped():
+        return bool(stop_file) and os.path.exists(stop_file)
+
+    while time.time() < end and not stopped():
         subscribed = False
         try:
             m, _ = B.session(B.context("consumer"), "ff29-recorder")
             m.subscribe(TOPIC)
             subscribed = True
             print("recorder: connected", flush=True)
-            while time.time() < end:
+            while time.time() < end and not stopped():
                 m.messages(min(2.0, max(0.1, end - time.time())), on_message=write, keep_alive=True)
         except Exception as e:                                      # noqa: BLE001
             print(f"recorder: {type(e).__name__}: {e}; reconnecting", flush=True)
             if subscribed:                                          # what is published while away is gone: say so
                 f.write(json.dumps({"t": time.time(), "event": "recorder_lost", "why": f"{type(e).__name__}: {e}"}) + "\n")
             time.sleep(1)
-    print(f"recorder: done, {n} messages", flush=True)
+    f.write(json.dumps({"t": time.time(), "event": "recorder_end", "why": "stop file" if stopped() else "ceiling"}) + "\n")
+    print(f"recorder: done, {n} messages ({'stop file' if stopped() else 'safety ceiling reached'})", flush=True)
     return 0
 
 
@@ -233,19 +247,19 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("selftest")
     sub.add_parser("stats")
-    r = sub.add_parser("record"); r.add_argument("--out", required=True); r.add_argument("--seconds", type=int, required=True)
+    r = sub.add_parser("record"); r.add_argument("--out", required=True); r.add_argument("--seconds", type=int, required=True); r.add_argument("--stop-file")
     v = sub.add_parser("verify")
     v.add_argument("--rec", required=True); v.add_argument("--cut-start", type=float, required=True); v.add_argument("--cut-end", type=float, required=True)
-    v.add_argument("--drops", type=int, required=True); v.add_argument("--depth-end", type=int, required=True); v.add_argument("--expect-spike", action="store_true")
+    v.add_argument("--drops", type=int, required=True); v.add_argument("--depth-end", type=int, required=True); v.add_argument("--expect-spike", action="store_true"); v.add_argument("--min-after", type=int, default=120)
     a = ap.parse_args()
     if a.cmd == "selftest":
         return selftest()
     if a.cmd == "stats":
         return stats()
     if a.cmd == "record":
-        return record(a.out, a.seconds)
+        return record(a.out, a.seconds, a.stop_file)
     recs = [json.loads(l) for l in open(a.rec, encoding="utf-8") if l.strip()]
-    res = verify(recs, a.cut_start, a.cut_end, a.drops, a.depth_end, a.expect_spike)
+    res = verify(recs, a.cut_start, a.cut_end, a.drops, a.depth_end, a.expect_spike, a.min_after)
     for ok, name, detail in res:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f"   [{detail}]" if detail else ""))
     failed = sum(1 for ok, _, _ in res if not ok)

@@ -112,12 +112,14 @@ else {
     $out = "$logDir\ff29-$stamp"
     New-Item -ItemType Directory -Force $out | Out-Null
     $pre = 60; $post = 150
-    $total = $pre + ($CutMinutes * 60) + $post + 60
+    $total = $pre + ($CutMinutes * 60) + $post + 60 + 7200     # a safety CEILING only: the recorder stops on the stop file (8 Dec 2026 run: a fixed end closed before the cut did)
+    $stop = "$out\stop"
+    Remove-Item $stop -ErrorAction SilentlyContinue
     docker rm -f ff29-recorder 2>$null | Out-Null
     docker run -d --name ff29-recorder --network $net `
         --mount "type=volume,source=$vol,target=/pki/consumer,volume-subpath=consumer,readonly" `
-        -v "$root\scripts:/t:ro" -v "${out}:/out" --entrypoint python3 $img /t/ff29_wan_cut.py record --out /out/rec.jsonl --seconds $total | Out-Null
-    Write-Host "  recorder started for $total s; $pre s of normal flow first"
+        -v "$root\scripts:/t:ro" -v "${out}:/out" --entrypoint python3 $img /t/ff29_wan_cut.py record --out /out/rec.jsonl --seconds $total --stop-file /out/stop | Out-Null
+    Write-Host "  recorder started (stops on the stop file after the recovery); $pre s of normal flow first"
     Start-Sleep -Seconds $pre
 
     $cutStart = [int](docker exec vigilimen-edge date +%s)
@@ -136,12 +138,16 @@ else {
     $inj2 = $LASTEXITCODE
 
     $left = ($CutMinutes * 60) - [int]$clock.Elapsed.TotalSeconds
-    if ($left -gt 0) { Write-Host "  waiting $left s more inside the cut"; Start-Sleep -Seconds $left }
-    Write-Host "  queue at the end of the cut: $(Edge-Py 'ff29_wan_cut.py' 'stats')"
+    if ($left -gt 0) { Write-Host "  waiting $left s more inside the cut (wall clock $(Get-Date -Format 'HH:mm:ss'); do not click in this window)"; Start-Sleep -Seconds $left }
+    # read, then reconnect at once, then print: a console that is paused on a Write-Host must not delay the reconnect
+    $endStats = Edge-Py 'ff29_wan_cut.py' 'stats'
     $cutEnd = [int](docker exec vigilimen-edge date +%s)
     docker network connect $net vigilimen-edge
     if ($LASTEXITCODE -ne 0) { Stop-Here "could not reconnect the edge to net_dmz: docker network connect $net vigilimen-edge" }
-    Write-Host "  RECONNECTED at $cutEnd; $post s of recovery"
+    Write-Host "  queue at the end of the cut: $endStats"
+    Write-Host "  RECONNECTED at $cutEnd (wall clock $(Get-Date -Format 'HH:mm:ss')); $post s of recovery"
+    $over = ($cutEnd - $cutStart) - ($CutMinutes * 60)
+    if ($over -gt 60) { Write-Host "  WARNING: the cut lasted $over s longer than planned ($($cutEnd - $cutStart) s). The run stays valid only if the recorder covers the recovery (verify checks it)." }
     Start-Sleep -Seconds $post
     $stJson = Edge-Py 'ff29_wan_cut.py' 'stats'
     Write-Host "  queue after recovery: $stJson"
@@ -149,12 +155,13 @@ else {
     $drops = [int]$st.dropped_baseline + [int]$st.dropped_exception
     $depth = [int]$st.depth
 
-    Write-Host "  waiting for the recorder to finish"
+    Write-Host "  stopping the recorder (stop file) and waiting for it to finish"
+    New-Item -ItemType File -Force $stop | Out-Null
     docker wait ff29-recorder | Out-Null
     docker logs ff29-recorder 2>&1 | Select-Object -Last 4 | ForEach-Object { Write-Host "    $_" }
     docker rm ff29-recorder | Out-Null
 
-    python "$root\scripts\ff29_wan_cut.py" verify --rec "$out\rec.jsonl" --cut-start $cutStart --cut-end $cutEnd --drops $drops --depth-end $depth --expect-spike
+    python "$root\scripts\ff29_wan_cut.py" verify --rec "$out\rec.jsonl" --cut-start $cutStart --cut-end $cutEnd --drops $drops --depth-end $depth --expect-spike --min-after ($post - 30)
     $ff29 = $LASTEXITCODE
     if ($inj1 -ne 0 -or $inj2 -ne 0) { Write-Host "  NOTE: the FF-26 injection returned ${inj1} / ${inj2}: the spike check above may fail for that reason, read the lines above first" }
     if ($ff29 -ne 0) { Stop-Here "FF-29 failed (recording: $out\rec.jsonl)" }
