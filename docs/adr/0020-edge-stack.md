@@ -1,9 +1,9 @@
 # ADR-020 — The edge is a separate service that publishes MQTT through a DMZ broker
 
-**Status:** Proposed (draft of 26 October 2026, nothing built) · **Deciders:** E. Zaré
+**Status:** Accepted 9 December 2026 (draft of 26 October 2026; the four open questions were answered between 15 and 17 November; edge and broker built and tested in Docker, see the implementation note at the end) · **Deciders:** E. Zaré
 **Related:** ADR-005 (unidirectional boundary) · ADR-010 (UTC) · ADR-013 · ADR-017 · ADR-018 · ADR-019 · `docs/architecture/dmz-target.md` · `docs/sprints/S5-cadrage.md` · **Sprint:** 5 (gate M1)
 
-> Draft. Choices marked **(to confirm)** are proposals. The open questions at the end block acceptance.
+> The body is the 26 Oct draft with the amendments recorded in it. Choices marked **(to confirm)** were proposals; all four open questions are answered (15 to 17 Nov), and the status was set to Accepted on 9 Dec 2026, after the build.
 
 ---
 
@@ -47,13 +47,14 @@ Two facts from the current compose shape the decision. `net_supervisory` is not 
 
 | Property | FF |
 |---|---|
-| Topology: ten services, zones, multi-homed set, published ports | FF-22 (extended) |
-| No OT container has an Internet route, static and live | FF-04 |
-| 1 h WAN cut under load: zero loss, ordered replay, drops counter zero | FF-29 |
-| Images pinned by digest, SBOM, scan | FF-20 |
-| Broker ACL: the edge cannot subscribe; the consumer cannot publish to the edge's topics | proposed new FF |
+| Topology: eleven services (with `pki-init`), zones, multi-homed set, published ports | FF-22 (extended). Green |
+| No OT container has an Internet route, static and live | FF-04. Green, static and live (9 Dec 2026) |
+| 1 h WAN cut under load: zero loss, ordered replay, drops counter zero | FF-29. Green at 5 min (5 Dec) and at 60 min (8 Dec, 15 checks) |
+| Images pinned by digest, SBOM, scan | FF-20. **Not written** |
+| Broker ACL: the edge cannot subscribe; the consumer cannot publish to the edge's topics | FF-38 (live broker), with FF-36 (PKI) and FF-37 (configuration) |
+| Edge core, source, publication, live flow and isolation | FF-39, FF-40, FF-41, FF-42 |
 
-## Open questions (block acceptance)
+## Open questions (all answered; they blocked acceptance until 17 Nov)
 
 - **Q1.** *(Answered 15 Nov: yes, `net_supervisory` is internal, with host relays; see ADR-023.)* Is `net_supervisory` OT for FF-04? If yes it becomes internal and SCADA, historian and gateway lose their loopback ports unless relays are added (as for the PLC UIs). If no, FF-04 covers `net_control` and `net_safety` only and the report says so.
 - **Q2.** *(Answered 15 Nov: option b, see ADR-023, accepted.)* ADR-017 means a "read-only" edge account cannot be enforced today. Accept attribution-only for S5 and detect by behaviour (the edge never writes), or bring forward the cheapest fix listed in ADR-017 (a second OPC UA instance exposing measurements only)?
@@ -62,6 +63,8 @@ Two facts from the current compose shape the decision. `net_supervisory` is not 
 
 ---
 
-*VIGILIMEN-ADR-020 · Sprint 5 · draft*
+*VIGILIMEN-ADR-020 · Sprint 5 · accepted 9 Dec 2026*
+
+**Implementation note, 9 Dec 2026.** Built: `edge` and `broker` in `plant/docker-compose.yml` (eleven services with `pki-init`), mutual TLS with a lab CA (`plant/pki/mqttpki.py`), durable queue and QoS 1 with acknowledgement per message (`plant/edge/`). Evidence: FF-36 to FF-42, FF-29 at 5 and 60 minutes, FF-04. **Not done, still required by this ADR:** the image digests and the SBOM and scan (point 2, FF-20). **Limits stated for the gate report:** the WAN cut is a Docker network disconnect, not a radio link (a SAT item); the lab's `net_hostleg` gives the broker a route a real DMZ would deny; the three-month autonomy of the s8C argument is planned for S26, not proven; deadbands and thresholds are the alarm engine's own numbers, not a process engineer's. The cause of one 1041 s overrun of the 60-minute cut on 8 Dec is not established (`docs/runs/NOTES.md`). The body above was not rewritten for these facts; it still says "ten services" in Consequences (eleven with `pki-init`).
 
 *Amendment note 16 Nov 2026: ADR-023 is accepted. The body above (points 1, 8, 9, Q1, Q2) now reflects it. Service count: 8 today, 10 with `edge` and the broker, 11 with `jump` (ADR-021).*

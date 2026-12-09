@@ -1,10 +1,10 @@
 # ADR-021 — Vendor remote access is a brokered, recorded, time-boxed session, not a VPN
 
-**Status:** Proposed (draft of 26 October 2026, nothing built) · **Deciders:** E. Zaré
+**Status:** Accepted as a design on 9 December 2026 (draft of 26 October 2026; the four open questions were answered on 17 November). **Nothing is built and no test exists.** Two points stay "to confirm": the choice of OpenSSH (point 2) and its exact options and minimum version (point 8). · **Deciders:** E. Zaré
 **Related:** ADR-005 (unidirectional boundary, four conditions for a write path) · ADR-008 · ADR-017 · ADR-018 · ADR-020 · `docs/architecture/dmz-target.md` · `docs/architecture/hardening-targets.md` · **Sprint:** 5 (gate M1)
 
 > The delivery plan calls this decision "brokered remote access over VPN" and numbers it ADR-013. In the repository ADR-013 is the Modbus link; this is ADR-021 (`docs/adr/NUMBERING.md`).
-> Draft. Choices marked **(to confirm)** are proposals.
+> Choices marked **(to confirm)** are proposals and remain so. Accepting the design on 9 Dec 2026 does not mean any of it is implemented: `jump`, the access segments, the signing script, the recorder and FF-30 are all still to write (Sprint 5 remainder, gate M1).
 >
 > **Amendment decided 15 Nov 2026 (ADR-023 accepted).** The jump host reaches the HMI and nothing in Z1; there is no conduit from the DMZ to the cell (F-DENY-01R). The vendor scenarios map to conduits C2 (firewall A) and C3 (firewall B) and to the management zone ZM. The body below is the 26 Oct draft, not rewritten; this note governs where they differ.
 
@@ -51,7 +51,7 @@ ADR-005 allows an IT-to-OT path only if it is a registered conduit, terminates i
 
 Plus FF-22 (topology: `jump` on `net_dmz` and one access segment only; each access segment has exactly two members) and FF-04.
 
-## Open questions (block acceptance)
+## Open questions (all answered on 17 Nov 2026)
 
 - **Q1.** *(Answered 17 Nov 2026: the historian, PostgreSQL through a read-only role.)* Historian as the first target (proposed) or another asset? Anything that can write to the plant waits for the engineering workstation and a path that satisfies ADR-005.
 - **Q2.** *(Answered 17 Nov 2026: a host script run by the maintainer signs the certificates; the signing key stays outside `jump`, which holds only the public key. Approvals go to an append-only JSON-lines log, recordings to a second volume the vendor account cannot write.)* Who is the operator in the lab, and where do approval logs go?
@@ -60,4 +60,4 @@ Plus FF-22 (topology: `jump` on `net_dmz` and one access segment only; each acce
 
 ---
 
-*VIGILIMEN-ADR-021 · Sprint 5 · draft*
+*VIGILIMEN-ADR-021 · Sprint 5 · accepted as a design 9 Dec 2026, not built*

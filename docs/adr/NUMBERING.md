@@ -4,7 +4,7 @@
 
 The delivery plan's ADR table (inherited from v2.0) numbers some decisions differently (for example its ADR-013 "Brokered remote access over VPN" is, in the repository, ADR-013 "Gateway to PLC over Modbus"). The plan's rows are therefore **referred to by title**, not by number.
 
-Next free number: **ADR-024** (updated 30 Oct 2026: ADR-020 to 022 exist, ADR-023 accepted 15 Nov 2026). Planned, numbers assigned at write time:
+Next free number: **ADR-025** (updated 9 Dec 2026: ADR-020 to 024 exist; ADR-020 accepted 9 Dec, ADR-021 accepted as a design 9 Dec but not built, ADR-023 accepted 15 Nov 2026, ADR-022 and ADR-024 Proposed). Planned, numbers assigned at write time:
 
 | Decision (plan title) | Sprint | Repository number |
 |---|---|---|
