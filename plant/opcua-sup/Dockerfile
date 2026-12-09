@@ -1,7 +1,7 @@
 # opcua-sup - read-only supervisory OPC UA server (ADR-023).
 # Build context is plant/ , like the gateway and the collector.
 #   docker compose build opcua-sup
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 RUN useradd --create-home --uid 10003 opcuasup
 WORKDIR /opt/vigilimen

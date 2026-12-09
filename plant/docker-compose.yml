@@ -255,7 +255,7 @@ services:
     restart: unless-stopped
 
   historian:
-    image: timescale/timescaledb:2.17.2-pg16
+    image: timescale/timescaledb:2.17.2-pg16@sha256:4e459e217f00cbb09920c34d245501e63427e6767a495de57ce76823ff280f12
     container_name: vigilimen-historian
     hostname: historian
     networks: [net_supervisory]
@@ -333,7 +333,7 @@ services:
     # Mosquitto 2.x. WRITTEN 18 Nov 2026, NOT RUN. The tag is provisional: pin by digest with FF-20.
     # Mutual TLS, ACL keyed on the certificate CN, CRL: see broker/mosquitto.conf (FF-37).
     # On net_dmz (internal) and net_hostleg (lab artifice, so that Docker can publish the port).
-    image: eclipse-mosquitto:2.0.20
+    image: eclipse-mosquitto:2.0.20@sha256:21421af7b32bf9ce508e9090c8eb13bb81f410ca778dc205506180a6f862d0eb
     container_name: vigilimen-broker
     hostname: broker
     user: "1883:1883"            # never root: the image would chown and then drop privileges, which cap_drop ALL forbids

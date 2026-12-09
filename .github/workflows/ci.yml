@@ -97,6 +97,12 @@ jobs:
           python3 scripts/ff04_ot_no_internet.py
 
       # ---------------------------------------------------------------
+      - name: FF-20 — images pinned by digest, direct dependencies pinned (static)
+        run: |
+          pip install --quiet pyyaml
+          python3 scripts/ff20_image_pinning.py
+
+      # ---------------------------------------------------------------
       - name: FF-23 — conveyor.st and the gateway agree on the I/O contract
         run: python3 scripts/ff23_plc_io_map.py
 

@@ -4,7 +4,7 @@
 #
 # nftables for the policy, socat for the relay. See entrypoint.sh for what it does
 # and for what it cannot show (a container is not a DIN-rail appliance).
-FROM alpine:3.20
+FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 
 RUN apk add --no-cache nftables socat su-exec musl-utils
 

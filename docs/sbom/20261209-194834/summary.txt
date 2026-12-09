@@ -1,0 +1,20 @@
+FF-20 SBOM and scan, 20261209-194834
+tools:
+  anchore/syft:latest -> anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+  aquasec/trivy:latest -> aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+
+Image                                                                                         
+-----                                                                                         
+eclipse-mosquitto:2.0.20@sha256:21421af7b32bf9ce508e9090c8eb13bb81f410ca778dc205506180a6f86...
+openplc:v3                                                                                    
+timescale/timescaledb:2.17.2-pg16@sha256:4e459e217f00cbb09920c34d245501e63427e6767a495de57c...
+vigilimen-plant-collector                                                                     
+vigilimen-plant-edge                                                                          
+vigilimen-plant-fw-cell                                                                       
+vigilimen-plant-gateway                                                                       
+vigilimen-plant-opcua-sup                                                                     
+vigilimen-plant-scada                                                                         
+
+
+
