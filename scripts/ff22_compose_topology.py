@@ -60,7 +60,9 @@ except ImportError:                                    # pragma: no cover
 PLANT = Path(__file__).resolve().parent.parent / "plant"
 FILES = [PLANT / "docker-compose.yml", PLANT / "docker-compose.plcio.yml"]
 EXPECTED = {"plc-control", "plc-safety", "gateway", "scada", "historian", "collector", "fw-cell", "opcua-sup", "pki-init"}
-S5_SERVICES = {"edge", "broker"}
+S5_SERVICES = {"edge", "broker", "jump", "jump-recorder"}
+S5_MULTI = S5_SERVICES - {"jump-recorder"}          # the recorder has one network and is not a conduit component
+SET_LABEL = "the service set is the expected nine, or those plus the broker, plus broker and edge, or plus broker, edge, jump and jump-recorder"
 HARD = {"read_only": True, "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "mem_limit": "128m", "pids_limit": 64}
 FWCELL_CAPS = {"NET_ADMIN", "SETUID", "SETGID"}
 PASS, FAIL = "PASS", "FAIL"
@@ -147,9 +149,9 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
     check("fw-cell is the only service on both net_control and net_supervisory",
           {s for s in svcs if {"net_control", "net_supervisory"} <= nets(svcs[s])} == {"fw-cell"},
           "a second bridge between zones is a second conduit nobody assessed")
-    present5 = S5_SERVICES & set(svcs)                 # S5 is built in steps: the broker first, then the edge
-    multi_expected = {"fw-cell", "opcua-sup"} | present5
-    check("the multi-homed set is exactly {fw-cell, opcua-sup}, plus the S5 services present (edge, broker)",
+    present5 = S5_MULTI & set(svcs)                 # S5 is built in steps: the broker first, then the edge
+    multi_expected = {"fw-cell", "opcua-sup"} | present5 | ({"historian"} if "jump" in svcs or "net_remote_historian" in netdefs else set())
+    check("the multi-homed set is exactly {fw-cell, opcua-sup}, plus the S5 services present (edge, broker, jump) and the historian (second leg)",
           {s for s in svcs if len(nets(svcs[s])) > 1} == multi_expected,
           f"multi-homed: {sorted(s for s in svcs if len(nets(svcs[s])) > 1)}; expected {sorted(multi_expected)}. Each one is a registered conduit component (jump and historian join it when S5 builds them: FF-22 is edited then)")
 
@@ -158,10 +160,10 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
     if s5:
         check("net_dmz is internal", (netdefs.get("net_dmz") or {}).get("internal") is True,
               "a routable DMZ gives the edge an Internet route and makes FF-04 false for an OT-side container")
-        check("net_dmz has exactly the S5 services present (the edge, the broker)", members("net_dmz") == present5,
+        check("net_dmz has exactly the S5 services present (the edge, the broker, jump)", members("net_dmz") == present5,
               f"members: {sorted(members('net_dmz'))}. Nothing from the cell or the supervisory zone belongs here")
-        check("net_hostleg is NOT internal and holds the broker only (lab artifice)",
-              (netdefs.get("net_hostleg") or {}).get("internal") is not True and members("net_hostleg") == {"broker"},
+        check("net_hostleg is NOT internal and holds the broker, and jump when present (lab artifice)",
+              (netdefs.get("net_hostleg") or {}).get("internal") is not True and members("net_hostleg") == {"broker"} | ({"jump"} if "jump" in svcs else set()),
               f"internal={(netdefs.get('net_hostleg') or {}).get('internal')} members: {sorted(members('net_hostleg'))}. Docker publishes a port only from a non-internal network; the edge must never be on it")
         check("the edge is on exactly net_edgelink and net_dmz", "edge" not in svcs or nets(svcs.get("edge", {})) == {"net_edgelink", "net_dmz"},
               f"networks: {sorted(nets(svcs.get('edge', {})))}. Not net_supervisory (it would see scada, historian, collector), never net_control or net_safety, never net_hostleg (an Internet route)")
@@ -180,6 +182,39 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
         check("the edge publishes no port and does not forward (ip_forward 0)",
               "edge" not in svcs or (not svcs.get("edge", {}).get("ports") and str((svcs.get("edge", {}).get("sysctls") or {}).get("net.ipv4.ip_forward")) == "0"),
               f"ports={svcs.get('edge', {}).get('ports')} sysctls={svcs.get('edge', {}).get('sysctls')}. The edge reads and republishes; it is not a router between its two networks")
+
+    if "jump" in svcs or "net_remote_historian" in netdefs:
+        jump = svcs.get("jump", {})
+        check("net_remote_historian is internal", (netdefs.get("net_remote_historian") or {}).get("internal") is True,
+              "a routable access segment gives the vendor session, and the historian, a route off the host")
+        check("net_remote_historian has exactly two members: jump and historian", members("net_remote_historian") == {"jump", "historian"},
+              f"members: {sorted(members('net_remote_historian'))}. One asset, one network (ADR-021 point 5): a third member is a second asset the vendor can reach")
+        check("jump is on exactly net_dmz, net_hostleg, net_remote_historian and net_jump_rec", nets(jump) == {"net_dmz", "net_hostleg", "net_remote_historian", "net_jump_rec"},
+              f"networks: {sorted(nets(jump))}. Never an OT network: jump reaches the historian and nothing else in OT (ADR-021, ADR-023)")
+        check("the historian is on exactly net_supervisory and net_remote_historian", nets(svcs.get("historian", {})) == {"net_supervisory", "net_remote_historian"},
+              f"networks: {sorted(nets(svcs.get('historian', {})))}. Its second leg is the access segment, not the DMZ")
+        check("jump publishes exactly one port, on 127.0.0.1:12222", [str(p) for p in jump.get("ports", [])] == ["127.0.0.1:12222:2222"],
+              f"ports: {jump.get('ports')}. The vendor's door is one loopback port; nothing else of jump is reachable from the host")
+        check("jump does not forward (ip_forward 0): the Internet route of net_hostleg must not reach the historian",
+              str((jump.get("sysctls") or {}).get("net.ipv4.ip_forward")) == "0",
+              f"sysctls={jump.get('sysctls')}. A forwarding jump bridges the lab artifice and the access segment")
+        check("jump runs as a non-root user", str(jump.get("user", "")).split(":")[0] not in ("", "0", "root"),
+              f"user={jump.get('user')!r}. A vendor shell as root inside the DMZ is not a limit on anything")
+        check("jump is off unless asked for (profile remote)", "remote" in (jump.get("profiles") or []),
+              f"profiles={jump.get('profiles')}. `docker compose up` must not open vendor access on its own")
+
+        rec = svcs.get("jump-recorder", {})
+        check("net_jump_rec is internal", (netdefs.get("net_jump_rec") or {}).get("internal") is True,
+              "a routable recording segment gives the recorder, and the recordings, a route off the host")
+        check("net_jump_rec has exactly two members: jump and jump-recorder", members("net_jump_rec") == {"jump", "jump-recorder"},
+              f"members: {sorted(members('net_jump_rec'))}. Anything else here can write to, or read the answers of, the recorder")
+        check("jump-recorder is on net_jump_rec only, publishes nothing, runs as a non-root user other than jump's, and is off unless asked for",
+              nets(rec) == {"net_jump_rec"} and not rec.get("ports") and str(rec.get("user", "")).split(":")[0] not in ("", "0", "root", str(jump.get("user", "")).split(":")[0])
+              and "remote" in (rec.get("profiles") or []),
+              f"networks={sorted(nets(rec))} ports={rec.get('ports')} user={rec.get('user')!r} profiles={rec.get('profiles')}. The recorder is the one part the vendor must not influence")
+        vols = lambda svc: [str(v.get("source") if isinstance(v, dict) else str(v).split(":")[0]) for v in (svc.get("volumes") or [])]   # noqa: E731
+        check("only jump-recorder mounts jump_recordings", [s for s, v in svcs.items() if "jump_recordings" in vols(v)] == ["jump-recorder"],
+              f"mounted by: {[s for s, v in svcs.items() if 'jump_recordings' in vols(v)]}. A second mount is a second writer: the point of the recorder is that the vendor's side cannot touch the volume")
 
     bad_ports = []
     for s, v in svcs.items():
@@ -250,8 +285,8 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
           plc_mode.replace(" ", "") == "${VIGILIMEN_PLC_LINK:-modbus}",
           f"VIGILIMEN_PLC_LINK={plc_mode!r}. ADR-013: the PLC link is the default since 26 Oct 2026; a silent fall back to the embedded model would make every later check about a different plant")
 
-    check("the service set is the expected nine, or those plus the broker, or plus broker and edge",
-          set(svcs) in (EXPECTED, EXPECTED | {"broker"}, EXPECTED | S5_SERVICES),
+    check(SET_LABEL,
+          set(svcs) in (EXPECTED, EXPECTED | {"broker"}, EXPECTED | {"broker", "edge"}, EXPECTED | S5_SERVICES),
           f"unexpected: {sorted(set(svcs) - EXPECTED - S5_SERVICES)}; missing: {sorted(EXPECTED - set(svcs))}")
     return out
 
@@ -269,6 +304,15 @@ def s5_target(c: dict) -> dict:
                                       "sysctls": {"net.ipv4.ip_forward": "0"}, **HARD})
     d["services"].setdefault("broker", {"image": "mosquitto", "networks": ["net_dmz", "net_hostleg"],
                                         "ports": ["127.0.0.1:18883:8883"], **HARD})
+    if "jump" not in d["services"]:
+        d["networks"].setdefault("net_remote_historian", {"internal": True})
+        h = d["services"]["historian"]
+        h["networks"] = sorted(set(h.get("networks") or ["net_supervisory"]) | {"net_remote_historian"})
+        d["networks"].setdefault("net_jump_rec", {"internal": True})
+        d["services"].setdefault("jump-recorder", {"image": "rec", "profiles": ["remote"], "user": "10006:10006", "networks": ["net_jump_rec"], **HARD})
+        d["services"]["jump"] = {"image": "jump", "profiles": ["remote"], "user": "10005:10005",
+                                 "networks": ["net_dmz", "net_hostleg", "net_remote_historian", "net_jump_rec"],
+                                 "ports": ["127.0.0.1:12222:2222"], "sysctls": {"net.ipv4.ip_forward": "0"}, **HARD}
     return d
 
 
@@ -307,7 +351,7 @@ def mutations(c: dict):
           "the compose default is the PLC link (embedded needs an explicit opt-out)"),
         m("an unreviewed ninth container", lambda d: d["services"].__setitem__(
             "debug", {"image": "alpine", "networks": ["net_supervisory"]}),
-          "the service set is the expected nine, or those plus the broker, or plus broker and edge"),
+          SET_LABEL),
         m("scada joins net_control", lambda d: d["services"]["scada"].__setitem__(
             "networks", ["net_supervisory", "net_control"]),
           "only plc-control, gateway and fw-cell are on net_control"),
@@ -323,7 +367,7 @@ def mutations(c: dict):
         m("net_supervisory no longer internal", lambda d: d["networks"]["net_supervisory"].__setitem__("internal", False),
           "net_supervisory is internal (ADR-020 Q1 = a)"),
         m("fw-cell removed", lambda d: d["services"].pop("fw-cell"),
-          "the service set is the expected nine, or those plus the broker, or plus broker and edge"),
+          SET_LABEL),
         m("fw-cell gains a capability", lambda d: d["services"]["fw-cell"]["cap_add"].append("SYS_ADMIN"),
           "fw-cell drops ALL capabilities and adds exactly NET_ADMIN, SETUID, SETGID"),
         m("fw-cell forwards packets", lambda d: d["services"]["fw-cell"]["sysctls"].__setitem__("net.ipv4.ip_forward", "1"),
@@ -340,6 +384,8 @@ def s5_mutations(t: dict):
     sv = lambda d, n: d["services"][n]                                               # noqa: E731
     add = lambda d, n, net: sv(d, n).__setitem__("networks", list(sv(d, n)["networks"]) + [net])   # noqa: E731
     HARDENED = "the edge and the broker are hardened: read-only root, no capabilities, no new privileges, memory and process limits"
+    REC_RULE = "jump-recorder is on net_jump_rec only, publishes nothing, runs as a non-root user other than jump's, and is off unless asked for"
+    JUMP_NETS = "jump is on exactly net_dmz, net_hostleg, net_remote_historian and net_jump_rec"
     EDGE_NETS, BROKER_NETS = "the edge is on exactly net_edgelink and net_dmz", "the broker is on exactly net_dmz and net_hostleg"
     return [
         m("S5: the edge joins net_supervisory (sees scada, historian, collector)", lambda d: add(d, "edge", "net_supervisory"), EDGE_NETS),
@@ -350,13 +396,13 @@ def s5_mutations(t: dict):
         m("S5: the broker joins net_supervisory", lambda d: add(d, "broker", "net_supervisory"), BROKER_NETS),
         m("S5: the broker joins net_edgelink", lambda d: add(d, "broker", "net_edgelink"), "net_edgelink has exactly opcua-sup (and the edge once it exists)"),
         m("S5: the collector joins net_edgelink", lambda d: add(d, "collector", "net_edgelink"), "net_edgelink has exactly opcua-sup (and the edge once it exists)"),
-        m("S5: scada joins net_dmz", lambda d: add(d, "scada", "net_dmz"), "net_dmz has exactly the S5 services present (the edge, the broker)"),
-        m("S5: the gateway joins net_dmz", lambda d: sv(d, "gateway").__setitem__("networks", ["net_control", "net_dmz"]), "net_dmz has exactly the S5 services present (the edge, the broker)"),
+        m("S5: scada joins net_dmz", lambda d: add(d, "scada", "net_dmz"), "net_dmz has exactly the S5 services present (the edge, the broker, jump)"),
+        m("S5: the gateway joins net_dmz", lambda d: sv(d, "gateway").__setitem__("networks", ["net_control", "net_dmz"]), "net_dmz has exactly the S5 services present (the edge, the broker, jump)"),
         m("S5: a service on net_dmz and net_supervisory", lambda d: sv(d, "collector").__setitem__("networks", ["net_supervisory", "net_dmz"]), "no service is on net_dmz and an OT network"),
         m("S5: net_dmz no longer internal", lambda d: d["networks"]["net_dmz"].__setitem__("internal", False), "net_dmz is internal"),
         m("S5: net_edgelink no longer internal", lambda d: d["networks"]["net_edgelink"].__setitem__("internal", False), "net_edgelink is internal"),
         m("S5: net_hostleg made internal (Docker would ignore the broker's port)", lambda d: d["networks"]["net_hostleg"].__setitem__("internal", True),
-          "net_hostleg is NOT internal and holds the broker only (lab artifice)"),
+          "net_hostleg is NOT internal and holds the broker, and jump when present (lab artifice)"),
         m("S5: the broker publishes plain MQTT on 1883", lambda d: sv(d, "broker").__setitem__("ports", ["127.0.0.1:18883:8883", "127.0.0.1:1883:1883"]),
           "the broker publishes TLS only and never 1883"),
         m("S5: the broker's TLS port bound to every interface", lambda d: sv(d, "broker").__setitem__("ports", ["18883:8883"]),
@@ -379,8 +425,31 @@ def s5_mutations(t: dict):
         m("S5: the broker has no memory limit", lambda d: sv(d, "broker").pop("mem_limit"), HARDENED),
         m("S5: opcua-sup drops its edge link", lambda d: sv(d, "opcua-sup").__setitem__("networks", ["net_supervisory"]),
           "opcua-sup is on exactly net_supervisory and net_edgelink"),
+        m("S5: jump joins net_supervisory (it reaches scada, collector, opcua-sup)", lambda d: add(d, "jump", "net_supervisory"), JUMP_NETS),
+        m("S5: jump joins net_control", lambda d: add(d, "jump", "net_control"), JUMP_NETS),
+        m("S5: jump joins net_safety", lambda d: add(d, "jump", "net_safety"), JUMP_NETS),
+        m("S5: jump joins net_edgelink", lambda d: add(d, "jump", "net_edgelink"), JUMP_NETS),
+        m("S5: jump loses net_hostleg (Docker would drop its port)", lambda d: sv(d, "jump").__setitem__("networks", ["net_dmz", "net_remote_historian", "net_jump_rec"]), JUMP_NETS),
+        m("S5: a second asset joins the access segment", lambda d: add(d, "collector", "net_remote_historian"), "net_remote_historian has exactly two members: jump and historian"),
+        m("S5: the access segment is routable", lambda d: d["networks"]["net_remote_historian"].__setitem__("internal", False), "net_remote_historian is internal"),
+        m("S5: the historian joins the DMZ", lambda d: add(d, "historian", "net_dmz"), "the historian is on exactly net_supervisory and net_remote_historian"),
+        m("S5: the historian loses its access leg", lambda d: sv(d, "historian").__setitem__("networks", ["net_supervisory"]), "the historian is on exactly net_supervisory and net_remote_historian"),
+        m("S5: jump publishes a second port", lambda d: sv(d, "jump").__setitem__("ports", ["127.0.0.1:12222:2222", "127.0.0.1:15432:5432"]), "jump publishes exactly one port, on 127.0.0.1:12222"),
+        m("S5: jump forwards packets", lambda d: sv(d, "jump").__setitem__("sysctls", {"net.ipv4.ip_forward": "1"}), "jump does not forward (ip_forward 0): the Internet route of net_hostleg must not reach the historian"),
+        m("S5: jump runs as root", lambda d: sv(d, "jump").__setitem__("user", "0:0"), "jump runs as a non-root user"),
+        m("S5: jump starts with the plant (no profile)", lambda d: sv(d, "jump").pop("profiles"), "jump is off unless asked for (profile remote)"),
+        m("S5: jump has a writable root filesystem", lambda d: sv(d, "jump").pop("read_only"), HARDENED),
+        m("S5: jump keeps its capabilities", lambda d: sv(d, "jump").pop("cap_drop"), HARDENED),
+        m("S5: jump gains a capability", lambda d: sv(d, "jump").__setitem__("cap_add", ["NET_ADMIN"]), "no host networking, privileged mode, links, extra_hosts or added capabilities (except fw-cell's three)"),
+        m("S5: a second asset joins the recording segment", lambda d: add(d, "collector", "net_jump_rec"), "net_jump_rec has exactly two members: jump and jump-recorder"),
+        m("S5: the recording segment is routable", lambda d: d["networks"]["net_jump_rec"].__setitem__("internal", False), "net_jump_rec is internal"),
+        m("S5: jump mounts the recordings volume", lambda d: sv(d, "jump").__setitem__("volumes", ["jump_recordings:/rec"]), "only jump-recorder mounts jump_recordings"),
+        m("S5: the recorder publishes a port", lambda d: sv(d, "jump-recorder").__setitem__("ports", ["127.0.0.1:9000:9000"]), REC_RULE),
+        m("S5: the recorder runs as jump's uid", lambda d: sv(d, "jump-recorder").__setitem__("user", "10005:10005"), REC_RULE),
+        m("S5: the recorder is on the DMZ", lambda d: sv(d, "jump-recorder").__setitem__("networks", ["net_jump_rec", "net_dmz"]), REC_RULE),
+        m("S5: the recorder keeps its capabilities", lambda d: sv(d, "jump-recorder").pop("cap_drop"), HARDENED),
         m("S5: an unreviewed twelfth container", lambda d: d["services"].__setitem__("debug", {"image": "alpine", "networks": ["net_dmz"]}),
-          "the service set is the expected nine, or those plus the broker, or plus broker and edge"),
+          SET_LABEL),
     ]
 
 

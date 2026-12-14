@@ -4,15 +4,15 @@
     python3 scripts/ff04_ot_no_internet.py
 
 STATIC HALF (this script, no Docker). Reads plant/docker-compose.yml and checks, for every service except the DMZ
-broker (the broker is the DMZ, not OT):
+services, the broker and jump (the DMZ is not OT):
   1. it names its networks, or has network_mode "none". A service with no `networks:` key joins Docker's `default`
      network, which is NOT internal: it has a route off the host. This is the easy mistake, and FF-22 does not look at it;
   2. every network it names is defined in the file, and is `internal: true` (no gateway, no route off the host);
   3. no network_mode other than "none" ("host" shares the PC's network; "bridge" is the routable default);
-  4. the only non-internal network in the file is net_hostleg, and the broker is the only member of it.
+  4. the only non-internal network in the file is net_hostleg, and only the broker and jump (DMZ) are on it.
 It then runs itself on deliberately broken copies (mutations): a mutation that is not caught means a rule is too weak.
 
-WHAT IT DOES NOT SAY. The broker has an Internet route in principle: net_hostleg is an ordinary bridge, a LAB ARTIFICE so
+WHAT IT DOES NOT SAY. The broker and jump have an Internet route in principle (jump added 9 Dec 2026, ADR-021): net_hostleg is an ordinary bridge, a LAB ARTIFICE so
 that Docker can publish 127.0.0.1:18883 (Docker publishes a port only from a non-internal network). The broker is in the
 DMZ, which FF-04 does not cover; the script prints that, and the M1 report must too. It also does not prove that Docker
 enforces `internal: true`: the live half does (plant/tools/prove-no-egress.ps1, run by hand, needs Docker).
@@ -29,7 +29,7 @@ import yaml                                                    # noqa: E402
 from ff22_compose_topology import _StrictLoader, nets          # noqa: E402  (strict loader: a duplicate key is refused)
 
 COMPOSE = Path(__file__).resolve().parent.parent / "plant" / "docker-compose.yml"
-DMZ_SERVICE = "broker"
+DMZ_SERVICES = {"broker", "jump"}          # the DMZ is not OT: both are published on loopback through net_hostleg (lab artifice)
 LEG = "net_hostleg"
 PASS, FAIL = "PASS", "FAIL"
 
@@ -41,7 +41,7 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
         out.append((PASS if ok else FAIL, name, why))
 
     svcs, netdefs = c.get("services", {}), c.get("networks", {}) or {}
-    ot = {n: s for n, s in svcs.items() if n != DMZ_SERVICE}
+    ot = {n: s for n, s in svcs.items() if n not in DMZ_SERVICES}
 
     bad = sorted(n for n, s in ot.items() if not s.get("networks") and s.get("network_mode") != "none")
     check("every OT service names its networks (or network_mode none)", not bad,
@@ -65,7 +65,7 @@ def evaluate(c: dict) -> list[tuple[str, str, str]]:
           f"non-internal networks: {open_nets}. A new open network is a new route")
 
     on_leg = sorted(n for n, s in svcs.items() if LEG in nets(s))
-    check(f"{DMZ_SERVICE} is the only member of {LEG}", on_leg == [DMZ_SERVICE],
+    check(f"only the DMZ services (broker, jump) are on {LEG}, and the broker is one of them", set(on_leg) <= DMZ_SERVICES and "broker" in on_leg,
           f"members: {on_leg}. Anything else on {LEG} has a route off the host")
     return out
 
@@ -76,7 +76,7 @@ def mutations(c: dict):
         fn(d)
         return label, d, must_fail
 
-    first_ot = next(n for n in c["services"] if n != DMZ_SERVICE and c["services"][n].get("networks"))
+    first_ot = next(n for n in c["services"] if n not in DMZ_SERVICES and c["services"][n].get("networks"))
     return [
         m("net_control made routable", lambda d: d["networks"]["net_control"].pop("internal", None),
           "every network an OT service is on is internal: true"),
@@ -87,7 +87,11 @@ def mutations(c: dict):
         m("gateway with network_mode host", lambda d: d["services"]["gateway"].update(network_mode="host"),
           "no OT service has a network_mode other than none"),
         m("edge added to net_hostleg", lambda d: d["services"]["edge"]["networks"].append(LEG),
-          f"{DMZ_SERVICE} is the only member of {LEG}"),
+          f"only the DMZ services (broker, jump) are on {LEG}, and the broker is one of them"),
+        m("scada added to net_hostleg", lambda d: d["services"]["scada"]["networks"].append(LEG),
+          f"only the DMZ services (broker, jump) are on {LEG}, and the broker is one of them"),
+        m("the historian added to net_hostleg", lambda d: d["services"]["historian"]["networks"].append(LEG),
+          f"only the DMZ services (broker, jump) are on {LEG}, and the broker is one of them"),
         m("a new routable network with a member", lambda d: (d["networks"].update(net_x={"driver": "bridge"}),
                                                               d["services"]["opcua-sup"]["networks"].append("net_x")),
           f"the only non-internal network is {LEG}"),
@@ -123,7 +127,7 @@ def main() -> int:
 FF-04 static pass.
 
 What this proves: on paper, no OT service has a network that Docker would route off the host.
-What it does NOT say: the {DMZ_SERVICE} sits on {LEG}, an ordinary bridge (lab artifice, ADR-020 point 8), so the DMZ
+What it does NOT say: the DMZ services (broker, jump) sit on {LEG}, an ordinary bridge (lab artifice, ADR-020 point 8), so the DMZ
 broker has an Internet route in principle; it is the DMZ, not OT. And it does not prove that Docker enforces
 `internal: true`: run plant/tools/prove-no-egress.ps1 for the live half.""")
     return 0
