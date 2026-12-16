@@ -70,7 +70,7 @@ Result $true "positive control: the probe can say CONNECTED to the Internet from
 Write-Host "`n2. from inside each running OT container's network stack (by IP)"
 # Nothing is copied into the container under test (the edge is read_only: `docker cp` into it fails, 9 Dec, NOTES.md).
 # A throwaway container sharing its network namespace has the same interfaces and routes, and joins no network.
-$names = @((docker ps --format '{{.Names}}') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like 'vigilimen-*' -and $_ -ne 'vigilimen-broker' })
+$names = @((docker ps --format '{{.Names}}') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like 'vigilimen-*' -and $_ -ne 'vigilimen-broker' -and $_ -ne 'vigilimen-jump' })
 foreach ($n in $names) {
     foreach ($t in $targets) {
         $r = Probe-Throwaway "container:$n" $t[0] $t[1]
@@ -80,7 +80,7 @@ foreach ($n in $names) {
 if ($names.Count -lt 9) { Write-Host "  WARNING: only $($names.Count) OT containers are running (expected 9): is the stack up?" }
 
 Write-Host "`n3. through each internal OT network (a throwaway container attached to it)"
-foreach ($net in 'net_control', 'net_supervisory', 'net_edgelink', 'net_dmz') {
+foreach ($net in 'net_control', 'net_supervisory', 'net_edgelink', 'net_dmz', 'net_remote_historian') {
     foreach ($t in $targets) {
         $r = Probe-Throwaway "vigilimen-plant_$net" $t[0] $t[1]
         Result ($r -like 'UNREACHABLE*') "throwaway on $net -> $($t[0]):$($t[1]) -> $r"
@@ -89,7 +89,7 @@ foreach ($net in 'net_control', 'net_supervisory', 'net_edgelink', 'net_dmz') {
 
 Write-Host "`n4. not tested either way"
 Write-Host "  net_safety : no throwaway attached to it (exactly one member, prove-isolation.ps1); its container is tested in step 2"
-Write-Host "  vigilimen-broker : DMZ, on net_hostleg (ordinary bridge, lab artifice): has a route, out of scope"
+Write-Host "  vigilimen-broker, vigilimen-jump : DMZ, on net_hostleg (ordinary bridge, lab artifice): have a route, out of scope (jump only when started with --profile remote)"
 
 if ($fail -gt 0) { Write-Host "`nNO-EGRESS NOT PROVEN ($fail failed). Do not 'fix' it: write symptom, cause, fix in the log first."; Finish 1 }
 Write-Host "`nFF-04 live pass: with the positive control reaching the Internet, no OT container and no internal OT network reached it."
