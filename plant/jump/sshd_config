@@ -1,0 +1,48 @@
+# jump - sshd for the vendor's one command (ADR-021). Runs as uid 10005, not root, in a read-only container (FF-22).
+# Everything the vendor can do is decided here and in /opt/session.py: no password, no shell, no tty, no forwarding, no
+# environment, and a certificate that expires, names one individual and can be revoked.
+Port 2222
+ListenAddress 0.0.0.0
+HostKey /tmp/ssh_host_ed25519_key
+PidFile /tmp/sshd.pid
+LogLevel VERBOSE
+
+# Who may log in: the one account, by certificate only. A principal (one per individual) must also be on the operator's list.
+AllowUsers vendor
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AuthorizedKeysFile none
+# StrictModes off: it refuses the principals file when its folder is group/world writable or not owned by this uid, which is
+# exactly what a bind mount from a Windows host looks like. The folder is mounted read-only and only the operator's scripts
+# write it, on the host; the protection is the mount, not file modes.
+StrictModes no
+TrustedUserCAKeys /etc/ssh/runtime/ca.pub
+AuthorizedPrincipalsFile /etc/ssh/runtime/principals
+RevokedKeys /etc/ssh/runtime/revoked.krl
+
+# What the session is: one forced command. The vendor's own text arrives only as SSH_ORIGINAL_COMMAND.
+ForceCommand /usr/bin/python3 /opt/session.py
+ExposeAuthInfo yes
+PermitTTY no
+
+# What it is not: no forwarding of any kind (a forward cannot be recorded), no agent, no X11, no tunnel, no user environment.
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+GatewayPorts no
+PermitUserEnvironment no
+PermitUserRC no
+
+# Brute force and idle limits.
+MaxAuthTries 2
+LoginGraceTime 20
+MaxSessions 1
+MaxStartups 4:50:10
+ClientAliveInterval 15
+ClientAliveCountMax 2
+PrintMotd no

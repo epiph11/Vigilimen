@@ -92,3 +92,7 @@ docs/VIGILIMEN-technical-spec.pdf
 pilotage/walkthrough.pdf
 pilotage/Guide du code Vigilimen.*
 docs/sbom/*/*.json
+
+# Vendor access (ADR-021): the CA public key, principals and revocation list live here; the CA private key lives in plant/jump/ca. Never in git.
+plant/jump/runtime/
+plant/jump/ca/

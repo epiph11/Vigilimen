@@ -1,0 +1,9 @@
+# jump-recorder - ADR-021 point 4 (amended 9 Dec 2026). Build context is plant/ :  docker compose --profile remote build jump-recorder
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+RUN useradd --no-create-home --uid 10006 recorder
+COPY jump/recorder.py /opt/recorder.py
+# /rec is the named volume that holds the recordings; created here so that it belongs to the recorder user and to nobody else.
+RUN mkdir /rec && chown recorder:recorder /rec && chmod 0750 /rec
+USER 10006:10006
+ENV PYTHONUNBUFFERED=1
+CMD ["python3", "/opt/recorder.py"]

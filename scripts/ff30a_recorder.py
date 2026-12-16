@@ -89,13 +89,24 @@ def main() -> int:
         after = files[0].read_text()
         check(after.startswith(before) and after.rstrip().endswith("end"), "closing appends an end line and changes nothing before it")
 
+        s6, r6 = hello(port, "vendor-carol", "abcd1234-0s")
+        f6 = [f for f in sorted(Path(d).glob("*.rec")) if "vendor-carol" in f.name][0]
+        s6.sendall(b"i " + b64(b"SELECT 2;\n") + b"\n" + b"o " + b64(b"two\n") + b"\n" + b"s\n")
+        ans6 = readline(s6)
+        got6 = f6.read_text().splitlines()      # read at once, no sleep: the answer is the proof that it is on disk
+        check(ans6 == b"S\n" and len(got6) == 3, "sync (s) is answered S only after the earlier lines are on disk", f"{ans6!r} {len(got6)} lines")
+        s6.sendall(b"s\n"); check(readline(s6) == b"S\n", "sync can be repeated on the same connection")
+        s6.close()
+        time.sleep(0.3)
+
+        n_before = len(list(Path(d).iterdir()))
         bad = []
         for pr, se in (("../etc", "abcd1234-ef"), ("Vendor", "abcd1234-ef"), ("a/b", "abcd1234-ef"), ("", "abcd1234-ef"), ("ok", "short"), ("ok", "x" * 41), ("ok", "abcd1234/ef")):
             s2, r2 = hello(port, pr, se)
             bad.append((pr, se, r2.startswith(b"ERR")))
             s2.close()
         check(all(b[2] for b in bad), "a principal or session id that could build a path or is malformed is refused", str([b[:2] for b in bad if not b[2]]))
-        check(len(list(Path(d).iterdir())) == 1, "a refused header creates no file")
+        check(len(list(Path(d).iterdir())) == n_before, "a refused header creates no file")
 
         s3 = connect(port); s3.sendall(b"not json\n"); r3 = readline(s3); s3.close()
         check(r3.startswith(b"ERR"), "a header that is not JSON is refused", repr(r3))
