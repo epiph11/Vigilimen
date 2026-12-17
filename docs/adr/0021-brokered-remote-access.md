@@ -1,6 +1,6 @@
 # ADR-021 — Vendor remote access is a brokered, recorded, time-boxed session, not a VPN
 
-**Status:** Accepted as a design on 9 December 2026 (draft of 26 October 2026; the four open questions were answered on 17 November). **Built and proven in the lab on 16 December 2026 (FF-30, 0 failed, run on the owner's machine; plant simulated).** Session mode confirmed by the owner on 16 Dec 2026: one command per connection. Two points stay "to confirm": the choice of OpenSSH (point 2) and the hardware factor with its exact options and minimum version (point 8, policy only, not testable in the lab). · **Deciders:** E. Zaré
+**Status:** Accepted as a design on 9 December 2026 (draft of 26 October 2026; the four open questions were answered on 17 November). **Built and proven in the lab on 16 December 2026 (FF-30, 0 failed, run on my machine; plant simulated).** Session mode confirmed by me on 16 Dec 2026: one command per connection. Two points stay "to confirm": the choice of OpenSSH (point 2) and the hardware factor with its exact options and minimum version (point 8, policy only, not testable in the lab). · **Deciders:** E. Zaré
 **Related:** ADR-005 (unidirectional boundary, four conditions for a write path) · ADR-008 · ADR-017 · ADR-018 · ADR-020 · `docs/architecture/dmz-target.md` · `docs/architecture/hardening-targets.md` · **Sprint:** 5 (gate M1)
 
 > The delivery plan calls this decision "brokered remote access over VPN" and numbers it ADR-013. In the repository ADR-013 is the Modbus link; this is ADR-021 (`docs/adr/NUMBERING.md`).

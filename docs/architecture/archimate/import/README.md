@@ -9,4 +9,4 @@
 4. Colour a05 (edge) differently: it is planned, not built (property `status`).
 5. Export each view: File > Export > View As Image (SVG) into `docs/architecture/diagrams/`.
 
-IDs are only import keys; Archi assigns its own. If an import line is rejected as an invalid relationship, Archi names it: change the type to Association and tell Claude.
+IDs are only import keys; Archi assigns its own. If an import line is rejected as an invalid relationship, Archi names it: change the type to Association.

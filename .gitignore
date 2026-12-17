@@ -96,3 +96,7 @@ docs/sbom/*/*.json
 # Vendor access (ADR-021): the CA public key, principals and revocation list live here; the CA private key lives in plant/jump/ca. Never in git.
 plant/jump/runtime/
 plant/jump/ca/
+
+
+# Run logs, recordings and NOTES.md: kept locally only, never in git or in the Zenodo archive (decision 18 Dec 2026)
+docs/runs/
