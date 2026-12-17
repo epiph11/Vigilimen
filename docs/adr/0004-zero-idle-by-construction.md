@@ -29,7 +29,7 @@ Everything that must run continuously — the simulated plant, the historian, ne
 
 ### 3. Real cloud is entered only inside a scripted window
 
-Where a sprint must demonstrate a genuine managed service, it runs as one GitHub Actions job:
+Where a sprint must demonstrate a real managed service, it runs as one GitHub Actions job:
 
 ```
 workflow_dispatch → OIDC → terraform apply → capture evidence → terraform destroy

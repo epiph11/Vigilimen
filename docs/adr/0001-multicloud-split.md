@@ -22,7 +22,7 @@ Choosing it deliberately requires a reason that survives the question *"why not 
 | **Azure** | **acts** | Work management, the enterprise domain model, APIs, the technician experience |
 | **GCP** | **learns** | The warehouse, cross-site data products, machine learning |
 
-The split is not by workload size or by cost. It is by **what happens to the data**: a sensor reading becomes a measurement in AWS, becomes a work order in Azure, becomes a pattern in GCP. Each transition is a genuine change of meaning, and a boundary drawn at a change of meaning is a boundary that stays put.
+The split is not by workload size or by cost. It is by **what happens to the data**: a sensor reading becomes a measurement in AWS, becomes a work order in Azure, becomes a pattern in GCP. Each transition is a real change of meaning, and a boundary drawn at a change of meaning is a boundary that stays put.
 
 ---
 
@@ -36,7 +36,7 @@ The split is not by workload size or by cost. It is by **what happens to the dat
 
 ## Consequences
 
-**Positive.** Each boundary is justified by a change in the data's meaning rather than by convenience. Identity federation, cross-cloud OIDC and the integration layer become real problems with real solutions rather than diagrams. The walking skeleton at M5 has something genuine to connect.
+**Positive.** Each boundary is justified by a change in the data's meaning rather than by convenience. Identity federation, cross-cloud OIDC and the integration layer become real problems with real solutions rather than diagrams. The walking skeleton at M5 has something real to connect.
 
 **Negative.** Three identity models, three IaC dialects, three cost surfaces, three sets of service limits. Egress between them is a cost and a latency. Debugging crosses providers.
 

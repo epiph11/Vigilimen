@@ -38,7 +38,7 @@ Conftest and Rego are the industry answer for policy-as-code, and this programme
 
 **A policy you cannot run locally is a policy you cannot test.** The deny-list in FF-13 carries eleven test cases, several of which exist because they are ways the check could pass when it should not — a replacement that reads as `["delete","create"]`, an `allow_when` attribute that is simply absent. Those cases were written first and two of them failed before the implementation was right.
 
-Rego would not have made the rules better; it would have made them harder to prove. **When the Terraform pipeline is real and conftest runs in CI against a genuine plan, this is revisited** — and the migration is cheap precisely because the rules live in `deny-list.yml` as data rather than in the checker as code.
+Rego would not have made the rules better; it would have made them harder to prove. **When the Terraform pipeline is real and conftest runs in CI against a real plan, this is revisited** — and the migration is cheap precisely because the rules live in `deny-list.yml` as data rather than in the checker as code.
 
 ---
 
@@ -46,7 +46,7 @@ Rego would not have made the rules better; it would have made them harder to pro
 
 **Positive.** No credential to rotate, leak or inherit. Sessions last one hour and are scoped to one repository. Revocation is a trust-policy edit, not a key hunt. The claim "there are no static credentials in this programme" is enforced rather than asserted.
 
-**Negative.** Three federation configurations to set up, each with its own vocabulary for the same idea, and each failing in its own unhelpful way on a mistyped subject claim. **This is genuinely the fiddliest part of Sprint 1**, and the failure mode is a trust condition that is too broad rather than too narrow — which is invisible until someone tests it.
+**Negative.** Three federation configurations to set up, each with its own vocabulary for the same idea, and each failing in its own unhelpful way on a mistyped subject claim. **This is the fiddliest part of Sprint 1**, and the failure mode is a trust condition that is too broad rather than too narrow — which is invisible until someone tests it.
 
 **Therefore:** the trust policies are themselves reviewed as an artifact, and `verify_empty.sh` runs after every evidence window so a role that was over-scoped shows up as something left behind rather than as nothing at all.
 

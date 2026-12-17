@@ -27,7 +27,7 @@ There is no mining asset class and no critical-minerals asset class. A mine is n
 |---|---|
 | Generation feeding the grid (≥ 30 MW, or an SRAS contract) · a dedicated rail line and rolling stock · a port or terminal · a water or sewerage utility serving a township · a gas or liquid fuel pipeline — each subject to its own threshold | **The pit, the processing plant, the conveyors, the crushers** |
 
-**The safety-critical OT inside the mine is governed by work health and safety mining law, not by SOCI.** That is a different regulator, a different duty, and a genuinely different standard of proof — the WHS duty is *so far as is reasonably practicable*, which is more demanding in some respects than any cyber rule and has no cyber-specific language at all.
+**The safety-critical OT inside the mine is governed by work health and safety mining law, not by SOCI.** That is a different regulator, a different duty, and a different standard of proof — the WHS duty is *so far as is reasonably practicable*, which is more demanding in some respects than any cyber rule and has no cyber-specific language at all.
 
 ---
 
