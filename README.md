@@ -49,6 +49,12 @@ One engineer. Thirty sprints. A hard budget of **US$333**.
 | [017](docs/adr/0017-opcua-accounts-attribution-not-authorisation.md) | The OPC UA accounts differ in attribution, not authorisation | Accepted (known gap) |
 | [018](docs/adr/0018-demo-credentials-scope.md) | Plant demo credentials, and what ADR-007 does and does not cover | Accepted |
 | [019](docs/adr/0019-alarm-state-persistence.md) | Alarm state is stored in the historian, in the same transaction as its events | Accepted — validated in Docker, 25 Oct |
+| [020](docs/adr/0020-edge-stack.md) | The edge is a separate service that publishes MQTT through a DMZ broker | Accepted |
+| [021](docs/adr/0021-brokered-remote-access.md) | Vendor remote access is a brokered, recorded, time-boxed session, not a VPN | Accepted — built and proven in the lab, 16 Dec |
+| [022](docs/adr/0022-diagramming-tools.md) | Diagramming tools: draw.io, Archi, Mermaid | Proposed |
+| [023](docs/adr/0023-cell-firewall-and-read-only-supervisory-opcua.md) | A cell firewall and a read-only supervisory OPC UA server separate the cell from everything that only reads | Accepted |
+| [024](docs/adr/0024-operator-command-service.md) | Operator commands go through a command service that authorises, audits and tracks them | Proposed |
+| [025](docs/adr/0025-passive-first-discovery.md) | Discover OT assets from observed traffic first; no active scanning | Proposed |
 
 ---
 
@@ -77,7 +83,7 @@ An architecture characteristic that is only written down is an aspiration. These
 | | Enforces | State |
 |---|---|---|
 | **FF-01** | Governance docs ≤ 2 pages; an ADR is one decision | Running — **caught ADR-006 on its first run at 94 lines against an 80-line cap** |
-| **FF-02** | Terraform formatted and valid | Two stacks now exist. **Not yet run — see the note below** |
+| **FF-02** | Terraform formatted and valid | Runs in CI. Not yet run on my machine — see the note below |
 | **FF-03** | No static credential shape in the tree, and every cloud login requests an OIDC token | Running |
 | **FF-06** | **The safety function is independent of the control function** (ADR-011) | Running — 15 cases, most modelling an adversary who already owns the control PLC. Verified against four deliberate mutations |
 | **FF-07** | **The alarm surface behaves as ISA-18.2 describes** — shelve, suppress and out-of-service all work, and all leave an actor | Running — 20 cases. Caught its own test: an assertion whose setup had never run |
@@ -85,26 +91,30 @@ An architecture characteristic that is only written down is an aspiration. These
 | **FF-13** | The never-create deny-list (ADR-004) | Running — 13 rules, 11 test cases |
 | **FF-14** | Federation trust stays scoped to this repository (ADR-007) | Running — 9 checks across three clouds, each verified against a deliberately broken copy |
 | **FF-21** | `safety.st` on disk matches the independence argument FF-06 makes about the model | Running — 10 properties, 8 mutations |
-| **FF-22** | Compose topology: the SIS network has one member, ports on loopback, names resolvable | Running locally — 11 properties, 9 mutations |
+| **FF-22** | Compose topology: the SIS network has one member, ports on loopback, names resolvable | Running locally — 47 properties, 73 mutations (17 Dec) |
 | **FF-23** | `conveyor.st` and the gateway agree on the PLC I/O contract (ADR-013) | Running locally — 12 properties, 9 mutations. Does not prove MatIEC compiles it |
 | **FF-24** | The gateway drives the PLC over Modbus and fails safe (ADR-013) | Running locally against a **fake** OpenPLC — 22 cases |
 | **FF-25** | A collector restart does not rewrite the alarm history (ADR-019) | Running locally — 19 cases |
 | **FF-26** | The running stack end to end (alarm < 2 s, restart, append-only) | Run 25 Oct: embedded 7/7, PLC in the loop 6+2+2. Needs Docker, not in CI |
 | **FF-27** | `conveyor.st`'s 42 A and 95 °C trips and fault-reset rule, in the real OpenPLC | Run 25 Oct: 13/13. Needs Docker, not in CI |
+| **FF-04** | No OT container has an Internet route | Static check in CI. Live check on my machine, pass on 17 Dec with the jump host up: 10 OT containers and 5 internal networks unreachable. Needs Docker |
+| **FF-20** | Images pinned by digest, with an SBOM and a scan | Static check in CI: 5 properties, 8 mutations (17 Dec). SBOM and scan of 11 images run on my host, not in CI |
+| **FF-29** | A WAN loss loses no message and keeps order | 60 minutes on 17 Dec: 15 checks, 0 failed, 3338 messages, no gap, 0 duplicates. Needs Docker, not in CI |
+| **FF-30** | Vendor access only by operator approval, recorded and terminable | 16 Dec: 39 checks, 0 failed, in the lab. Needs Docker, not in CI |
 
 `python3 scripts/ff06_safety_independence.py` · `python3 scripts/ff07_alarm_state_model.py` · `python3 scripts/test_ff13.py` · `bash scripts/ff01_doc_cut_line.sh` · `bash scripts/ff03_no_static_credentials.sh` · `bash scripts/ff05_naming_and_tagging.sh` · `bash scripts/ff14_federation_scope.sh`
 
 ---
 
-> ⚠ **FF-02 has not actually executed.** The Terraform binary could not be installed in the environment these stacks were authored in, so `fmt -check` and `validate` have not run against them. Formatting was hand-aligned to fmt's rules and braces were balance-checked, which is not the same thing. **The first CI run is expected to find something**, and the honest position is to say so rather than to present unexecuted checks as passing.
+> **FF-02 runs in CI, not yet on my machine.** Its first CI run on 3 October found a `terraform fmt` defect; it has passed since run #14 (26 October). `terraform init` and `validate` have not been run locally. Nothing is called passing here unless I have seen it run.
 
 ---
 
 ## Status
 
-Sprint 0 complete at gate **M0**. **Sprints 1 and 2 complete** — identity, compliance frame, threat model, and six fitness functions. Remaining before any of it is *proven*: a first real evidence-window run, and the Entra→AWS/GCP federation, both of which need cloud accounts.
+Sprints 0 to 4 are closed. I am in Sprint 5 (edge, DMZ and brokered vendor access): the evidence for gate M1 is collected and released (see the latest release), and I have not yet declared the gate. Sprint 6 (passive network discovery) is next; its proposal is ADR-025.
 
-Phase A is closed. **S3 complete.** **S4 in progress** — the compose stack now *builds*: both Dockerfiles and the OPC UA → TimescaleDB collector exist, and `depends_on` waits on health rather than on existence. Outstanding: the FUXA mimic (built through the browser — FUXA has no headless import) and the engineering workstation VM.
+Not yet proven: the three-month autonomy of the edge, the hardware factor of vendor access (policy only), and a first real evidence-window run in the three clouds, which needs cloud accounts.
 
 > **The gateway-to-PLC Modbus link works in Docker** (25 Oct). It has been the compose default since 26 Oct (`VIGILIMEN_PLC_LINK`, default `modbus`); the embedded model stays available with `VIGILIMEN_PLC_LINK=off`.
 

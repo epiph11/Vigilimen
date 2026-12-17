@@ -27,7 +27,7 @@ param([switch]$Extended)
 $ErrorActionPreference = 'Continue'
 $env:VIGILIMEN_PLC_LINK = 'off'
 # VIGILIMEN_ALARM_PERSIST is set AFTER step 1: ff25 asserts that persistence is OFF by default,
-# so it fails if the variable is already 'on' (NOTES.md, 26/10 03:15).
+# so it fails if the variable is already 'on' (found 26/10 03:15).
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 # ADR-023: FF-26 and FF-28 command through fw-cell, which admits only one F9 source. For the scripted run the collector plays
 # the operator (docker-compose.ff26.yml: F9 source = collector, `tester` certificate). FUXA cannot command while this is up.

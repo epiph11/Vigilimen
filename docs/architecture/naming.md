@@ -14,4 +14,4 @@ Not covered by these rules (they are paths inside a container, not Docker names)
 
 Why two styles. Docker Compose accepts both, and the project already used hyphens for services and underscores for networks and volumes (`net_dmz`, `historian_data`). The rule keeps what exists, so no data volume has to be renamed. `historian_data` holds the database and must never change name for tidiness.
 
-History is not rewritten. Old logs (`docs/runs`) and decision records keep the names they were written with; a renamed file gets one line in its record (ADR-023: `uasec.py` became `opcuapki.py` on 19 Nov 2026).
+History is not rewritten. Old run logs (kept locally, not in the repository) and decision records keep the names they were written with; a renamed file gets one line in its record (ADR-023: `uasec.py` became `opcuapki.py` on 19 Nov 2026).

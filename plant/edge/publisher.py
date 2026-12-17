@@ -31,7 +31,7 @@ class Publisher:
         self.queue, self.window, self.log = queue, window, log
         # This lock guards three small sets and NOTHING ELSE. It is never held while paho is called: paho's network thread
         # holds its own mutex while it calls on_publish, and publish() takes that same mutex, so holding this lock across
-        # publish() deadlocks both threads (found 19 Nov 2026, docs/runs/NOTES.md; FF-41 backlog stage).
+        # publish() deadlocks both threads (found 19 Nov 2026 by the FF-41 backlog stage).
         self._lock = threading.Lock()
         self._sent: set[int] = set()                 # seqs handed to paho and not yet acknowledged (the window counts these)
         self._inflight: dict[int, int] = {}          # mid -> seq, once publish() has returned the mid

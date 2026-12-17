@@ -31,8 +31,8 @@ ADDRESS SPACE ORDER
 
 SECURITY (ADR-023 point 7): the secure channel (Sign and Encrypt, application
 certificates) is in place and proven by FF-35; the code below is what runs. The earlier
-"NoSecurity lab concession" no longer applies. See docs/runs/NOTES.md (FF-35) for what
-the proof covers.
+"NoSecurity lab concession" no longer applies. FF-35 is the check that exercises the
+channel.
 """
 
 from __future__ import annotations

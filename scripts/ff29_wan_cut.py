@@ -8,7 +8,7 @@ Three roles, one file:
              line per message, with the arrival time of the CONTAINER clock. It reconnects if the broker drops it.
              It stops when the stop file appears (the script creates it after the recovery) or, as a safety ceiling,
              after N seconds, and then writes a `recorder_end` line. (8 Dec 2026: a fixed N shorter than the real cut
-             made the 60-minute run unusable, see docs/runs/NOTES.md.)
+             made the 60-minute run unusable.)
   stats      (inside the edge container)  prints the queue's counters from /data/edge.db, read-only.
   verify     (on the host, pure)  reads the recording and the cut window (container clock, from `date +%s` in the edge
              container) and applies the criteria below.

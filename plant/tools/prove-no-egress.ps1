@@ -68,7 +68,7 @@ if ($pc -notlike 'CONNECTED*') {
 Result $true "positive control: the probe can say CONNECTED to the Internet from a routable network"
 
 Write-Host "`n2. from inside each running OT container's network stack (by IP)"
-# Nothing is copied into the container under test (the edge is read_only: `docker cp` into it fails, 9 Dec, NOTES.md).
+# Nothing is copied into the container under test (the edge is read_only: `docker cp` into it fails, 9 Dec).
 # A throwaway container sharing its network namespace has the same interfaces and routes, and joins no network.
 $names = @((docker ps --format '{{.Names}}') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like 'vigilimen-*' -and $_ -ne 'vigilimen-broker' -and $_ -ne 'vigilimen-jump' })
 foreach ($n in $names) {

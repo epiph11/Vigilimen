@@ -34,7 +34,7 @@ int main() {
   // `value`, and OpenPLC's accessor macros consult it (a FORCE bit makes __GET_VAR return a forced
   // value and makes __SET_VAR skip the write). The PLC runtime keeps its instances in static storage,
   // i.e. zeroed. A local `SIS_CONV_001 inst;` holds whatever the stack held, so the program behaved
-  // differently depending on unrelated code around it. See docs/runs/NOTES.md, 00:45 on 26 Oct.
+  // differently depending on unrelated code around it (found on 26 Oct 2026).
   static SIS_CONV_001 inst;
   long long now_ns = 0;
   int total = 0, mism_model = 0, mism_spec = 0;

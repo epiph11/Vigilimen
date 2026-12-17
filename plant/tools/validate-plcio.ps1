@@ -12,7 +12,7 @@ the loop -> `docker restart vigilimen-collector` in the middle of an alarm -> FF
 IF ANYTHING FAILS: stop, and write SYMPTOM / CAUSE / FIX in docs\runs\NOTES.md before changing it.
 Most likely first failures, so you recognise them:
   * conveyor_upload.st does not COMPILE (MatIEC rejects located variables or a type): paste the
-    compiler output into NOTES.md. FF-23 cannot catch this, only OpenPLC can.
+    compiler output into the run notes. FF-23 cannot catch this, only OpenPLC can.
   * plc-link says 'program signature 0': the program is not loaded, or the PLC is not started.
   * plc-link says 'read-back mismatch': OpenPLC maps an address differently from plc_io_map.py.
 #>

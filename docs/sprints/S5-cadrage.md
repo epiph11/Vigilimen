@@ -34,7 +34,7 @@ Règle des ADR étendue aux FF (voir `docs/adr/NUMBERING.md`) : les scripts du d
 ## Porte M1 : critères du plan, avec la preuve attendue
 | Critère | Preuve (à construire) |
 |---|---|
-| Chaîne complète depuis un seul `docker compose up` | script de validation S5 + transcription dans `docs/runs/` |
+| Chaîne complète depuis un seul `docker compose up` | script de validation S5 + transcription dans le journal d'essais local (`docs/runs/`, hors dépôt) |
 | Coupure WAN : zéro perte | FF-29 (Docker, hors CI) |
 | Aucun conteneur OT n'a de route Internet | FF-04 (lecture du compose) + preuve en direct comme `prove-isolation.ps1` |
 | Session fournisseur : ouverte seulement sur approbation, enregistrée, terminable en cours de session | scénario FAT S5, trois cas, chacun avec son pas négatif |
