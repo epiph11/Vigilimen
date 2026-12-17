@@ -11,7 +11,7 @@
 
 The delivery plan lists many diagrams (C4 L1/L2, Wardley, the S7 zone/conduit drawing) but names no drawing tool and no owner. Until now several diagrams (`docs/img/01` to `06`) were generated, not drawn, and the handover lists them as stale.
 
-The owner wants to draw the architecture himself, with proper tools, and to produce many diagrams to clarify the programme. Two reasons:
+I want to draw the architecture myself, with proper tools, and to produce many diagrams to clarify the programme. Two reasons:
 
 - the S7 zone/conduit drawing is the most valuable artifact of the programme, and a text-rendered diagram does not show drawing skill;
 - an architect profile (TOGAF Practitioner) is better evidenced by ArchiMate and hand-drawn views than by generated ones.

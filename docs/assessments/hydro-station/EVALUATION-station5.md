@@ -1,6 +1,6 @@
 # Station 5 — evaluation of the IEC 62443-3-2 assessment
 
-**Scope:** `docs/assessments/hydro-station/` (Kanangra Creek, a **fictional** 20 MW station) · **Date:** 25 October 2026 · **Reviewer:** Claude, with the author
+**Scope:** `docs/assessments/hydro-station/` (Kanangra Creek, a **fictional** 20 MW station) · **Date:** 25 October 2026 · **Review type:** internal review of the assessment set, before any outside review
 
 Method: read all documents, then **recompute** the register's headline numbers from its inputs (`scripts/s5_recompute_register.py`), then check claims against each other and against the one external source that could be checked. What was *not* done is stated at the end.
 
@@ -41,7 +41,7 @@ The formula bug the walkthrough describes (an override written against a *catego
 
 ---
 
-## Proposed mapping for CONV-001, for the author to accept or reject
+## Proposed mapping for CONV-001, for me to accept or reject
 
 | Docker network | Zone | Proposed SL-T | Reason |
 |---|---|---|---|
